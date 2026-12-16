@@ -1,0 +1,127 @@
+\set ON_ERROR_STOP 0
+\pset tuples_only on
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage on all sequences in schema public to authenticated;
+revoke all on audit_logs from authenticated; grant select on audit_logs to authenticated;
+revoke all on vault_secrets from authenticated;
+
+insert into sites (id, code, name_ar) values ('a0000000-0000-0000-0000-00000000000a','A','فرع أ'),('b0000000-0000-0000-0000-00000000000b','B','فرع ب');
+insert into lookups values ('sim_provider','op1','مشغل 1',null,1,true);
+\echo '== 0 account e-mail outside company domain (expect ERROR)'
+insert into it_users (email, role_id, username, full_name) values ('a@gmail.com',(select id from roles where code='it_manager'),'x','x');
+update org_settings set allowed_email_domains = '{example.org}';
+insert into it_users (auth_subject_id, role_id, username, full_name, allowed_site_ids, email) values
+ ('11111111-1111-1111-1111-111111111111',(select id from roles where code='it_manager'),'mgr','المدير',null,'mgr@example.org'),
+ ('22222222-2222-2222-2222-222222222222',(select id from roles where code='it_specialist'),'spec','الأخصائي',array['a0000000-0000-0000-0000-00000000000a'::uuid],'spec@example.org'),
+ ('33333333-3333-3333-3333-333333333333',(select id from roles where code='it_help_desk'),'desk','الدعم',null,'desk@example.org');
+insert into employees (id, full_name_ar, site_id, auth_subject_id, whatsapp_e164, email) values
+ ('e0000000-0000-0000-0000-000000000001','موظف 1','a0000000-0000-0000-0000-00000000000a','44444444-4444-4444-4444-444444444444','+10000000001','emp1@example.org'),
+ ('e0000000-0000-0000-0000-000000000002','موظف 2','b0000000-0000-0000-0000-00000000000b',null,null,null);
+insert into assets (asset_tag, category, site_id) values ('T-A','laptop','a0000000-0000-0000-0000-00000000000a'),('T-B','laptop','b0000000-0000-0000-0000-00000000000b');
+insert into tickets (employee_id, category, site_id, source_channel) values ('e0000000-0000-0000-0000-000000000001','printer','a0000000-0000-0000-0000-00000000000a','it_app'),('e0000000-0000-0000-0000-000000000002','network','b0000000-0000-0000-0000-00000000000b','it_app');
+insert into vault_secrets (target_type,label,ciphertext,nonce,auth_tag,key_id) values ('general','x','\x00',decode(repeat('00',12),'hex'),decode(repeat('00',16),'hex'),'k1');
+
+\echo '== 1 lookup FK rejects unknown SIM provider (expect ERROR)'
+insert into sim_cards (provider) values ('zain');
+\echo '== 2 asset assigned without employee (expect ERROR)'
+insert into assets (category, status) values ('laptop','assigned');
+\echo '== 3 ticket number + SLA assigned by server'
+select ticket_number, sla_due_at is not null from tickets order by ticket_number;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+\echo '== 4 specialist (site A only) sees assets:'
+select asset_tag from assets;
+\echo '== 5 specialist sees vault meta (labels only) / table (expect ERROR):'
+select label from vault_secrets_meta;
+select * from vault_secrets;
+\echo '== 6 specialist cannot delete (0 rows / no effect):'
+delete from assets where asset_tag='T-A';
+reset role; select 'deleted_at after spec delete: '||coalesce(deleted_at::text,'null') from assets where asset_tag='T-A'; set role authenticated;
+
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+\echo '== 7 manager sees assets:'
+select asset_tag from assets order by 1;
+\echo '== 8 optimistic lock: stale version (expect sync_conflict ERROR), then correct version'
+update assets set notes='x', row_version = 99 where asset_tag='T-A';
+update assets set notes='x' where asset_tag='T-A' returning row_version;
+\echo '== 9 manager delete becomes soft delete:'
+delete from assets where asset_tag='T-B';
+select asset_tag, deleted_at is not null from assets where asset_tag='T-B';
+\echo '== 10 vault reveal: manager allowed'
+select vault_authorize_reveal(id) from vault_secrets_meta;
+
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+\echo '== 11 help desk reveal (expect f; no meta rows means id lookup via reset)'
+reset role; select id as vid from vault_secrets \gset
+set role authenticated;
+select vault_authorize_reveal(:'vid');
+\echo '== 12 help desk cannot write assets (expect ERROR)'
+insert into assets (category, site_id) values ('laptop','a0000000-0000-0000-0000-00000000000a');
+\echo '== 13 nobody can write audit directly (expect ERROR x3)'
+insert into audit_logs (actor_label, action) values ('x','FAKE');
+reset role;
+update audit_logs set action='X';
+truncate audit_logs;
+select '   audit actions: '||string_agg(action, ', ' order by id) from audit_logs where action like 'VAULT%' or action like 'ASSETS_DELETE';
+
+\echo '== 14 staff app: sees own tickets only, creates one, cannot change status, can rate'
+set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-4444-444444444444',false);
+select count(*) as own_tickets from tickets;
+insert into tickets (employee_id, category, source_channel, description) values ('e0000000-0000-0000-0000-000000000001','hardware','staff_app','الشاشة لا تعمل') returning ticket_number;
+insert into tickets (employee_id, category, source_channel) values ('e0000000-0000-0000-0000-000000000002','hardware','staff_app');
+reset role; update tickets set status='resolved' where description='الشاشة لا تعمل'; set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-4444-444444444444',false);
+update tickets set status='closed' where description='الشاشة لا تعمل';
+update tickets set rating_stars=5 where description='الشاشة لا تعمل' returning rating_stars;
+select count(*) as visible_assets from assets;
+reset role;
+
+\echo '== 15 WhatsApp: unknown sender ticket pending identity; duplicate message id rejected'
+insert into tickets (reporter_phone, intake_status, category, source_channel) values ('+19999999999','pending_identity','other','whatsapp_bot');
+insert into inbound_messages (provider_message_id, from_e164, msg_type) values ('wamid.1','+19999999999','text');
+insert into inbound_messages (provider_message_id, from_e164, msg_type) values ('wamid.1','+19999999999','text');
+\echo '== 16 sync pull: paging + cursor'
+select jsonb_array_length(r->'rows'), r->>'has_more' from (select sync_pull('sites','0'::xid8,null,1) r) x;
+select (sync_pull('sites','0'::xid8)->>'next_since') as cur \gset
+select jsonb_array_length(sync_pull('sites', :'cur'::xid8)->'rows') as rows_after_cursor;
+update sites set name_ar='فرع أ٢' where code='A';
+select jsonb_array_length(sync_pull('sites', :'cur'::xid8)->'rows') as rows_after_edit;
+select sync_pull('vault_secrets','0'::xid8);
+\echo '== 17 import + rollback (edited row is kept)'
+insert into import_batches (id, entity, file_name, status) values ('f0000000-0000-0000-0000-000000000001','employees','emp.xlsx','committed');
+insert into employees (full_name_ar, import_batch_id) values ('مستورد 1','f0000000-0000-0000-0000-000000000001'),('مستورد 2','f0000000-0000-0000-0000-000000000001');
+update employees set notes='edited' where full_name_ar='مستورد 2';
+select import_rollback('f0000000-0000-0000-0000-000000000001') as rolled_back;
+select full_name_ar, deleted_at is not null from employees where import_batch_id is not null order by 1;
+\echo '== 18 clearance doc: number, approval needs signature+verify, locked after approve'
+insert into clearance_docs (employee_id, doc_type) values ('e0000000-0000-0000-0000-000000000001','handover') returning doc_number;
+update clearance_docs set status='approved', signed_file_key='k', signed_file_sha256=repeat('a',64);
+update clearance_docs set status='uploaded', signed_file_key='k', signed_file_sha256=repeat('a',64);
+update clearance_docs set status='approved', signature_detected=true, verified_at=now(), approved_at=now() returning status;
+update clearance_docs set notes='x';
+update clearance_docs set missing_items_notes='x';
+\echo '== 19 licence computed status'
+insert into licenses_contracts (title, category, expiry_date) values ('L1','software', current_date+10),('L2','software', current_date-1);
+select title, computed_status from v_licenses order by 1;
+select * from v_dashboard;
+
+\echo '== 20 invitation links new auth user by company e-mail'
+insert into it_users (role_id, username, full_name, email) values ((select id from roles where code='it_help_desk'),'new','جديد','new@example.org');
+select link_account_by_email('55555555-5555-5555-5555-555555555555','new@example.org');
+\echo '== 21 manager gives help desk "assets.write" personally; desk then can add asset; specialist loses sims.write'
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'grant' from it_users u, permissions p where u.username='desk' and p.action_code='assets.write';
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'revoke' from it_users u, permissions p where u.username='spec' and p.action_code='sims.write';
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+insert into assets (category, site_id) values ('laptop','a0000000-0000-0000-0000-00000000000a') returning 'desk inserted asset';
+select count(*) as desk_perms from my_permissions();
+\echo '   desk tries to grant himself (expect ERROR)'
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'grant' from it_users u, permissions p where u.username='desk' and p.action_code='vault.reveal';
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+select has_perm('sims.write','a0000000-0000-0000-0000-00000000000a') as spec_sims_write, has_perm('assets.write','a0000000-0000-0000-0000-00000000000a') as spec_assets_write;
+reset role;
+select action from audit_logs where action like 'USER_PERMISSION%';
