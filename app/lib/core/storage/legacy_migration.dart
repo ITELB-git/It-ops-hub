@@ -185,14 +185,5 @@ class LegacyMigration {
 
   static const _none = {'-', 'لا يوجد', 'لايوجد', 'لا', 'none', 'N/A', 'n/a'};
 
-  /// Old rows stored labels; find (or create) the lookup code for a label.
-  static String _lookupCode(String list, String? label) {
-    final l = (label ?? '').trim();
-    if (l.isEmpty) return 'other';
-    for (final r in OrgData.lookups(list, activeOnly: false)) {
-      if (r['label_ar'] == l || r['code'] == l) return r['code'] as String;
-    }
-    OrgData.saveLookupLabels(list, [...OrgData.options(list).values, l]);
-    return OrgData.lookups(list).firstWhere((r) => r['label_ar'] == l)['code'] as String;
-  }
+  static String _lookupCode(String list, String? label) => OrgData.codeForLabel(list, label);
 }

@@ -74,9 +74,7 @@ class _NetworkBackdropState extends State<NetworkBackdrop> with SingleTickerProv
     for (var i = 0; i < 52; i++) {
       final a = rnd.nextDouble() * math.pi * 2;
       final speed = 0.006 + rnd.nextDouble() * 0.014;
-      _nodes.add(
-        _Node(Offset(rnd.nextDouble(), rnd.nextDouble()), Offset(math.cos(a), math.sin(a)) * speed, 1.4 + rnd.nextDouble() * 2.2),
-      );
+      _nodes.add(_Node(Offset(rnd.nextDouble(), rnd.nextDouble()), Offset(math.cos(a), math.sin(a)) * speed, 1.4 + rnd.nextDouble() * 2.2));
     }
     _ctl._pulse = _addRipple;
   }
@@ -208,9 +206,7 @@ class _NetworkPainter extends CustomPainter {
       canvas.drawCircle(
         center,
         radius,
-        Paint()
-          ..shader = RadialGradient(colors: [c, c.withValues(alpha: 0)])
-              .createShader(Rect.fromCircle(center: center, radius: radius)),
+        Paint()..shader = RadialGradient(colors: [c, c.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: center, radius: radius)),
       );
     }
 
@@ -525,12 +521,7 @@ class _TypewriterTextState extends State<TypewriterText> with SingleTickerProvid
           TextSpan(text: _shown),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: Container(
-              width: 2.5,
-              height: size,
-              margin: const EdgeInsetsDirectional.only(start: 3),
-              color: const Color(0xFF38BDF8),
-            ),
+            child: Container(width: 2.5, height: size, margin: const EdgeInsetsDirectional.only(start: 3), color: const Color(0xFF38BDF8)),
           ),
         ],
       ),
@@ -725,8 +716,7 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
                             height: monH,
                             child: AnimatedBuilder(
                               animation: Listenable.merge([_idle, _orbit, _boot]),
-                              builder: (_, _) =>
-                                  CustomPaint(painter: _ComputerPainter(_idle.value, _orbit.value, _boot.value, _hover)),
+                              builder: (_, _) => CustomPaint(painter: _ComputerPainter(_idle.value, _orbit.value, _boot.value, _hover)),
                             ),
                           ),
                         ),
@@ -739,8 +729,7 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
               const SizedBox(height: 6),
               AnimatedBuilder(
                 animation: _idle,
-                builder: (_, child) =>
-                    Opacity(opacity: 0.55 + 0.45 * (0.5 + 0.5 * math.sin(_idle.value * 2 * math.pi)), child: child),
+                builder: (_, child) => Opacity(opacity: 0.55 + 0.45 * (0.5 + 0.5 * math.sin(_idle.value * 2 * math.pi)), child: child),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -776,11 +765,7 @@ class _ModuleBadge extends StatelessWidget {
     height: size,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF1E4976), Color(0xFF0F2942)],
-      ),
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1E4976), Color(0xFF0F2942)]),
       border: Border.all(color: const Color(0xFF38BDF8), width: 1.4),
       boxShadow: [
         BoxShadow(
@@ -954,12 +939,7 @@ class _ComputerPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: 'IT',
-        style: TextStyle(
-          fontFamily: 'Cairo',
-          fontWeight: FontWeight.w800,
-          fontSize: gr * 0.78,
-          color: Color.lerp(Colors.white, _navy, on),
-        ),
+        style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: gr * 0.78, color: Color.lerp(Colors.white, _navy, on)),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -980,6 +960,5 @@ class _ComputerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ComputerPainter old) =>
-      old.idle != idle || old.orbit != orbit || old.boot != boot || old.hover != hover;
+  bool shouldRepaint(covariant _ComputerPainter old) => old.idle != idle || old.orbit != orbit || old.boot != boot || old.hover != hover;
 }

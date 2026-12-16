@@ -18,8 +18,13 @@ class DeviceActions {
     if (secret != null && secret.isNotEmpty) {
       await ref.read(vaultProvider).put('devices', d.id, d.type.secretKind, secret);
     }
-    await ref.read(auditServiceProvider).log(
-        u, isNew ? 'إضافة جهاز جديد' : 'تعديل جهاز', '${d.model} — ${d.branch}${secret != null && secret.isNotEmpty ? ' (تم تشفير كلمة المرور)' : ''}');
+    await ref
+        .read(auditServiceProvider)
+        .log(
+          u,
+          isNew ? 'إضافة جهاز جديد' : 'تعديل جهاز',
+          '${d.model} — ${d.branch}${secret != null && secret.isNotEmpty ? ' (تم تشفير كلمة المرور)' : ''}',
+        );
   }
 
   void _addDefaultAccessories(Device d) {

@@ -19,8 +19,7 @@ abstract class SecretVault {
 }
 
 class LocalSecretVault implements SecretVault {
-  LocalSecretVault(this._store, {FlutterSecureStorage? keyStore})
-      : _keyStore = keyStore ?? const FlutterSecureStorage();
+  LocalSecretVault(this._store, {FlutterSecureStorage? keyStore}) : _keyStore = keyStore ?? const FlutterSecureStorage();
 
   static const _table = '_secrets';
   static const _keyName = 'itops_vault_key_v1';
@@ -61,8 +60,7 @@ class LocalSecretVault implements SecretVault {
   }
 
   @override
-  Future<bool> has(String ownerTable, String ownerId, String kind) async =>
-      _store.get(_table, _id(ownerTable, ownerId, kind)) != null;
+  Future<bool> has(String ownerTable, String ownerId, String kind) async => _store.get(_table, _id(ownerTable, ownerId, kind)) != null;
 }
 
 /// Server vault: values are encrypted / decrypted by the `vault` Edge
@@ -73,29 +71,28 @@ class RemoteSecretVault implements SecretVault {
   final SupabaseClient _client;
 
   static String targetType(String ownerTable) => switch (ownerTable) {
-        'devices' || 'assets' => 'asset',
-        'employees' => 'employee',
-        'network_devices' => 'network_device',
-        'servers' => 'server',
-        _ => 'general',
-      };
+    'devices' || 'assets' => 'asset',
+    'employees' => 'employee',
+    'network_devices' => 'network_device',
+    'servers' => 'server',
+    _ => 'general',
+  };
 
   @override
   Future<void> put(String ownerTable, String ownerId, String kind, String value) async {
-    final r = await _client.functions.invoke('vault', body: {
-      'action': 'put',
-      'target_type': targetType(ownerTable),
-      'target_id': ownerId,
-      'label': kind,
-      'value': value,
-    });
+    final r = await _client.functions.invoke(
+      'vault',
+      body: {'action': 'put', 'target_type': targetType(ownerTable), 'target_id': ownerId, 'label': kind, 'value': value},
+    );
     if (r.status != 200) throw Exception('vault: ${r.data}');
   }
 
   @override
   Future<String?> reveal(String ownerTable, String ownerId, String kind) async {
-    final r = await _client.functions.invoke('vault',
-        body: {'action': 'reveal', 'target_type': targetType(ownerTable), 'target_id': ownerId, 'label': kind});
+    final r = await _client.functions.invoke(
+      'vault',
+      body: {'action': 'reveal', 'target_type': targetType(ownerTable), 'target_id': ownerId, 'label': kind},
+    );
     if (r.status != 200) throw Exception('vault: ${r.data}');
     return (r.data as Map)['value'] as String?;
   }

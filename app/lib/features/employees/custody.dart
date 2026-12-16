@@ -35,18 +35,17 @@ class Custody {
 
   /// Snapshot printed on a custody form (and later compared with what the employee signed).
   Map<String, dynamic> snapshot(Employee e) => {
-        'employee': {'id': e.id, 'name': e.name, 'code': e.code, 'department': e.department, 'branch': e.branch},
-        'assets': [
-          for (final d in devices)
-            {'id': d.id, 'tag': d.code, 'category': d.category, 'model': d.model, 'serial': d.serial}
-        ],
-        'sims': [
-          for (final s in sims) {'id': s.id, 'provider': s.provider, 'number': s.number, 'iccid': s.iccid}
-        ],
-        'accessories': [
-          for (final a in accessories) {'asset_id': a.assetId, 'type': a.type, 'present': a.isPresent}
-        ],
-      };
+    'employee': {'id': e.id, 'name': e.name, 'code': e.code, 'department': e.department, 'branch': e.branch},
+    'assets': [
+      for (final d in devices) {'id': d.id, 'tag': d.code, 'category': d.category, 'model': d.model, 'serial': d.serial},
+    ],
+    'sims': [
+      for (final s in sims) {'id': s.id, 'provider': s.provider, 'number': s.number, 'iccid': s.iccid},
+    ],
+    'accessories': [
+      for (final a in accessories) {'asset_id': a.assetId, 'type': a.type, 'present': a.isPresent},
+    ],
+  };
 }
 
 final accessoriesProvider = StreamProvider((ref) => ref.watch(accessoriesRepo).watch());
@@ -60,8 +59,11 @@ final custodyMapProvider = Provider<Map<String, Custody>>((ref) {
   final acc = ref.watch(accessoriesProvider).value ?? const <AssetAccessory>[];
   final docs = ref.watch(clearanceDocsProvider).value ?? const <ClearanceDoc>[];
   final out = <String, Custody>{};
-  final ids = {...devices.map((d) => d.assignedEmployeeId), ...sims.map((s) => s.employeeId), ...docs.map((d) => d.employeeId)}
-      .whereType<String>();
+  final ids = {
+    ...devices.map((d) => d.assignedEmployeeId),
+    ...sims.map((s) => s.employeeId),
+    ...docs.map((d) => d.employeeId),
+  }.whereType<String>();
   for (final id in ids) {
     final ds = devices.where((d) => d.assignedEmployeeId == id).toList();
     final assetIds = ds.map((d) => d.id).toSet();

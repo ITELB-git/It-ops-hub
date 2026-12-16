@@ -37,115 +37,143 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final store = ref.read(storeProvider);
 
     Widget section(String title, List<Widget> children) => Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15)),
-              const SizedBox(height: 12),
-              ...children,
-            ]),
-          ),
-        );
-
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      const PageHeader(title: 'الإعدادات', subtitle: 'الاتصال بالخادم المركزي والمستخدمين والبيانات'),
-      section('الخادم المركزي (المزامنة بين الويندوز والهواتف)', [
-        Text(
-          client == null
-              ? 'الوضع الحالي: مستقل — البيانات محفوظة ومشفرة على هذا الجهاز فقط.'
-              : 'الوضع الحالي: متصل بالخادم. آخر مزامنة: ${sync.lastSync ?? '-'} ${sync.message ?? ''}',
-          style: const TextStyle(fontSize: 13),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15),
+            ),
+            const SizedBox(height: 12),
+            ...children,
+          ],
         ),
-        const SizedBox(height: 12),
-        if (isManager) ...[
-          TextField(controller: _url, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'Server URL (Supabase)')),
-          const SizedBox(height: 8),
-          TextField(controller: _key, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'Anon key')),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.icon(
-              icon: const Icon(Icons.save),
-              label: const Text('حفظ (يتطلب إعادة تشغيل التطبيق)'),
-              onPressed: () {
-                store.setMeta('cfg.server_url', _url.text.trim().isEmpty ? null : _url.text.trim());
-                store.setMeta('cfg.server_key', _key.text.trim().isEmpty ? null : _key.text.trim());
-                showToast(context, 'تم الحفظ. أعد تشغيل التطبيق للاتصال بالخادم.');
-              },
-            ),
-            if (client != null) ...[
-              OutlinedButton.icon(
-                icon: const Icon(Icons.sync),
-                label: const Text('مزامنة الآن'),
-                onPressed: () => ref.read(syncProvider.notifier).syncNow(),
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.cloud_upload_outlined),
-                label: const Text('رفع كل البيانات المحلية إلى الخادم'),
-                onPressed: () {
-                  SyncService(store, SupabaseSyncApi(client)).markAllForUpload();
-                  ref.read(syncProvider.notifier).syncNow();
-                  showToast(context, 'جارٍ رفع البيانات...');
-                },
-              ),
-            ],
-          ]),
-        ],
-      ]),
-      if (isManager)
-        section('المستخدمون والصلاحيات', [
-          const Text('إضافة موظفي القسم وتحديد دور وصلاحيات كل واحد منهم.', style: TextStyle(fontSize: 13)),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              label: const Text('فتح شاشة فريق IT والصلاحيات'),
-              onPressed: () => context.go('/team'),
-            ),
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const PageHeader(title: 'الإعدادات', subtitle: 'الاتصال بالخادم المركزي والمستخدمين والبيانات'),
+        section('الخادم المركزي (المزامنة بين الويندوز والهواتف)', [
+          Text(
+            client == null
+                ? 'الوضع الحالي: مستقل — البيانات محفوظة ومشفرة على هذا الجهاز فقط.'
+                : 'الوضع الحالي: متصل بالخادم. آخر مزامنة: ${sync.lastSync ?? '-'} ${sync.message ?? ''}',
+            style: const TextStyle(fontSize: 13),
           ),
-        ]),
-      if (isManager) _OrgSection(section: section),
-      if (isManager && client == null)
-        section('البيانات', [
-          const Text('مسح كل البيانات المسجلة على هذا الجهاز للبدء من جديد.',
-              style: TextStyle(fontSize: 13)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.delete_sweep_outlined, color: AppColors.rose),
-              label: const Text('مسح كل البيانات'),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('مسح كل البيانات'),
-                    content: const Text(
-                        'سيتم حذف كل الأجهزة والموظفين والشرائح والبلاغات والتراخيص وكلمات المرور من هذا الجهاز. المستخدمون والإعدادات لا يتأثرون.'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                      FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: AppColors.rose),
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('مسح')),
-                    ],
+          const SizedBox(height: 12),
+          if (isManager) ...[
+            TextField(
+              controller: _url,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'Server URL (Supabase)'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _key,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'Anon key'),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.save),
+                  label: const Text('حفظ (يتطلب إعادة تشغيل التطبيق)'),
+                  onPressed: () {
+                    store.setMeta('cfg.server_url', _url.text.trim().isEmpty ? null : _url.text.trim());
+                    store.setMeta('cfg.server_key', _key.text.trim().isEmpty ? null : _key.text.trim());
+                    showToast(context, 'تم الحفظ. أعد تشغيل التطبيق للاتصال بالخادم.');
+                  },
+                ),
+                if (client != null) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.sync),
+                    label: const Text('مزامنة الآن'),
+                    onPressed: () => ref.read(syncProvider.notifier).syncNow(),
                   ),
-                );
-                if (ok != true) return;
-                Seeder.clearData(store);
-                await ref.read(auditServiceProvider).log(user, 'مسح كل البيانات');
-                if (context.mounted) showToast(context, 'تم مسح البيانات');
-              },
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('رفع كل البيانات المحلية إلى الخادم'),
+                    onPressed: () {
+                      SyncService(store, SupabaseSyncApi(client)).markAllForUpload();
+                      ref.read(syncProvider.notifier).syncNow();
+                      showToast(context, 'جارٍ رفع البيانات...');
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ]),
+        if (isManager)
+          section('المستخدمون والصلاحيات', [
+            const Text('إضافة موظفي القسم وتحديد دور وصلاحيات كل واحد منهم.', style: TextStyle(fontSize: 13)),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+                label: const Text('فتح شاشة فريق IT والصلاحيات'),
+                onPressed: () => context.go('/team'),
+              ),
             ),
           ]),
+        if (isManager) _OrgSection(section: section),
+        if (isManager && client == null)
+          section('البيانات', [
+            const Text('مسح كل البيانات المسجلة على هذا الجهاز للبدء من جديد.', style: TextStyle(fontSize: 13)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.delete_sweep_outlined, color: AppColors.rose),
+                  label: const Text('مسح كل البيانات'),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('مسح كل البيانات'),
+                        content: const Text(
+                          'سيتم حذف كل الأجهزة والموظفين والشرائح والبلاغات والتراخيص وكلمات المرور من هذا الجهاز. المستخدمون والإعدادات لا يتأثرون.',
+                        ),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                          FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: AppColors.rose),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('مسح'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok != true) return;
+                    Seeder.clearData(store);
+                    await ref.read(auditServiceProvider).log(user, 'مسح كل البيانات');
+                    if (context.mounted) showToast(context, 'تم مسح البيانات');
+                  },
+                ),
+              ],
+            ),
+          ]),
+        section('حول التطبيق', [
+          Text(
+            '${AppConfig.appName} — ${AppConfig.tagline}\nيعمل على Windows و Android و iPhone من نفس الكود.',
+            style: const TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          Text('المستخدم الحالي: ${user?.name} (${user?.role.description})', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
         ]),
-      section('حول التطبيق', [
-        Text('${AppConfig.appName} — ${AppConfig.tagline}\nيعمل على Windows و Android و iPhone من نفس الكود.',
-            style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 6),
-        Text('المستخدم الحالي: ${user?.name} (${user?.role.description})', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-      ]),
-    ]);
+      ],
+    );
   }
 }
 
@@ -168,55 +196,67 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم')),
-      const SizedBox(height: 12),
-      if (!widget.forceManager) ...[
-        Select<AppRole>(
-          label: 'الصلاحية',
-          width: null,
-          value: _role,
-          items: {for (final r in AppRole.values) r: '${r.title} — ${r.description}'},
-          onChanged: (v) => setState(() => _role = v),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(labelText: 'الاسم'),
         ),
         const SizedBox(height: 12),
-        Select<String>(
-          label: 'الفرع',
-          width: null,
-          value: _branch,
-          items: {for (final c in ['ALL', ...Branches.codes]) c: Branches.label(c)},
-          onChanged: (v) => setState(() => _branch = v),
-        ),
-        const SizedBox(height: 12),
-      ],
-      TextField(
+        if (!widget.forceManager) ...[
+          Select<AppRole>(
+            label: 'الصلاحية',
+            width: null,
+            value: _role,
+            items: {for (final r in AppRole.values) r: '${r.title} — ${r.description}'},
+            onChanged: (v) => setState(() => _role = v),
+          ),
+          const SizedBox(height: 12),
+          Select<String>(
+            label: 'الفرع',
+            width: null,
+            value: _branch,
+            items: {
+              for (final c in ['ALL', ...Branches.codes]) c: Branches.label(c),
+            },
+            onChanged: (v) => setState(() => _branch = v),
+          ),
+          const SizedBox(height: 12),
+        ],
+        TextField(
           controller: _pin,
           obscureText: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'الرمز السري (PIN) — 4 أرقام على الأقل')),
-      const SizedBox(height: 12),
-      TextField(
-          controller: _pin2, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تأكيد الرمز')),
-      const SizedBox(height: 20),
-      FilledButton(
-        onPressed: _busy
-            ? null
-            : () async {
-                if (_name.text.trim().isEmpty || _pin.text.length < 4) {
-                  return showToast(context, 'أدخل الاسم ورمزاً من 4 أرقام على الأقل', error: true);
-                }
-                if (_pin.text != _pin2.text) return showToast(context, 'الرمزان غير متطابقين', error: true);
-                setState(() => _busy = true);
-                final auth = ref.read(authServiceProvider) as LocalAuthService;
-                await auth.createUser(
-                    name: _name.text.trim(), role: _role, branch: _branch == 'ALL' ? null : _branch, pin: _pin.text);
-                if (!context.mounted) return;
-                widget.onCreated?.call();
-                if (Navigator.canPop(context) && !widget.forceManager) Navigator.pop(context);
-              },
-        child: const Padding(padding: EdgeInsets.all(10), child: Text('إنشاء المستخدم')),
-      ),
-    ]);
+          decoration: const InputDecoration(labelText: 'الرمز السري (PIN) — 4 أرقام على الأقل'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _pin2,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'تأكيد الرمز'),
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  if (_name.text.trim().isEmpty || _pin.text.length < 4) {
+                    return showToast(context, 'أدخل الاسم ورمزاً من 4 أرقام على الأقل', error: true);
+                  }
+                  if (_pin.text != _pin2.text) return showToast(context, 'الرمزان غير متطابقين', error: true);
+                  setState(() => _busy = true);
+                  final auth = ref.read(authServiceProvider) as LocalAuthService;
+                  await auth.createUser(name: _name.text.trim(), role: _role, branch: _branch == 'ALL' ? null : _branch, pin: _pin.text);
+                  if (!context.mounted) return;
+                  widget.onCreated?.call();
+                  if (Navigator.canPop(context) && !widget.forceManager) Navigator.pop(context);
+                },
+          child: const Padding(padding: EdgeInsets.all(10), child: Text('إنشاء المستخدم')),
+        ),
+      ],
+    );
   }
 }
 
@@ -231,15 +271,12 @@ class _OrgSection extends ConsumerStatefulWidget {
 
 class _OrgSectionState extends ConsumerState<_OrgSection> {
   late final _name = TextEditingController(text: OrgSettings.orgName);
-  late final _branches = TextEditingController(
-      text: OrgSettings.branches.entries.map((e) => '${e.key} = ${e.value}').join('\n'));
+  late final _branches = TextEditingController(text: OrgSettings.branches.entries.map((e) => '${e.key} = ${e.value}').join('\n'));
   late final _cats = TextEditingController(text: OrgSettings.ticketCategories.values.join('\n'));
   late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
-  late final _domains =
-      TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
+  late final _domains = TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
 
-  List<String> _lines(TextEditingController c) =>
-      c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  List<String> _lines(TextEditingController c) => c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
 
   Future<void> _save() async {
     final branches = <String, String>{};
@@ -266,7 +303,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         await client.from('org_settings').update({'org_name': OrgSettings.orgName, 'allowed_email_domains': domains}).eq('id', true);
         await client.from('lookups').upsert([
           for (final r in [...OrgData.lookups('ticket_category', activeOnly: false), ...OrgData.lookups('sim_provider', activeOnly: false)])
-            {for (final k in const ['list_code', 'code', 'label_ar', 'label_en', 'sort_order', 'is_active']) k: r[k]}
+            {
+              for (final k in const ['list_code', 'code', 'label_ar', 'label_en', 'sort_order', 'is_active']) k: r[k],
+            },
         ]);
         for (final r in store.dirtyRows('lookups')) {
           store.markClean('lookups', [r['id'] as String]);

@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/audit/audit_page.dart';
 import '../../features/auth/login_page.dart';
+import '../../features/custody/custody_docs_page.dart';
 import '../../features/dashboard/dashboard_page.dart';
 import '../../features/devices/devices_page.dart';
 import '../../features/employees/employee_profile_page.dart';
 import '../../features/employees/employees_page.dart';
 import '../../features/licenses/licenses_page.dart';
+import '../../features/reports/reports_page.dart';
 import '../../features/settings/settings_page.dart';
 import '../../features/sims/sims_page.dart';
 import '../../features/team/team_page.dart';
@@ -43,12 +45,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/employees',
             pageBuilder: (_, _) => page(const EmployeesPage()),
             routes: [
-              GoRoute(path: ':id', pageBuilder: (_, s) => page(EmployeeProfilePage(id: s.pathParameters['id']!))),
+              GoRoute(
+                path: ':id',
+                pageBuilder: (_, s) => page(EmployeeProfilePage(id: s.pathParameters['id']!)),
+              ),
             ],
           ),
+          GoRoute(path: '/custody', pageBuilder: (_, _) => page(const CustodyDocsPage())),
           GoRoute(path: '/sims', pageBuilder: (_, _) => page(const SimsPage())),
           GoRoute(path: '/tickets', pageBuilder: (_, _) => page(const TicketsPage())),
           GoRoute(path: '/licenses', pageBuilder: (_, _) => page(const LicensesPage())),
+          GoRoute(path: '/reports', pageBuilder: (_, _) => page(const ReportsPage())),
           GoRoute(path: '/audit', pageBuilder: (_, _) => page(const AuditPage())),
           GoRoute(path: '/team', pageBuilder: (_, _) => page(const TeamPage())),
           GoRoute(path: '/settings', pageBuilder: (_, _) => page(const SettingsPage())),

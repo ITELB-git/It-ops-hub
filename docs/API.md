@@ -116,3 +116,17 @@ Then follow the first-manager steps in `docs/DEPLOYMENT.md`.
 - Database: `backend/schema/tests/`. See `backend/schema/README.md`.
 - App sync engine: `app/test/sync_test.dart`, which runs against an in-memory fake server.
 - Edge Functions: `deno check backend/supabase/functions/*/index.ts`.
+
+
+## Signed custody forms (migration 000004, Edge Function `extract-custody`)
+
+Status flow of `clearance_docs`: `printed → uploaded → extracted → verified → approved | rejected`.
+
+| Step | Who | What the server enforces |
+|---|---|---|
+| upload | `custody.write` | new rows may only start as draft / printed / uploaded; `uploaded_by_it_id`, `uploaded_at` stamped |
+| read | `custody.write` | `POST functions/v1/extract-custody {doc_id}` sends the signed file to the Claude API (`claude-opus-5-5`, structured JSON output) and stores `extracted_json`, `field_confidence`, `signature_detected`. Answers 501 when `ANTHROPIC_API_KEY` is not set: the app then asks for a manual reading |
+| verify | `custody.verify` | `verified_by_it_id`, `verified_at` stamped; the signed file and hash are frozen |
+| approve / reject | `custody.approve` | stamped approver; whoever uploaded **and** verified a form cannot also approve it unless they are an IT manager; `rejection_reason` required to reject; an approved form is locked |
+
+The app compares the reading with `expected_json` (what was printed): missing signature, other employee, a printed device absent or with another serial block verification; an extra device, a missing SIM or an accessory marked missing are shown as warnings. Approval applies the signed data to the employee file (accessories, returned devices and SIMs back to stock) and records a `custody_movements` row linked to the form.

@@ -29,48 +29,94 @@ class _EmployeesPageState extends ConsumerState<EmployeesPage> {
     final user = ref.watch(sessionProvider);
     final all = ref.watch(employeesProvider).value ?? const <Employee>[];
     final custody = ref.watch(custodyMapProvider);
-    final list = all
-        .where((e) =>
-            inBranch(branch, e.branch) &&
-            (_lit == 'ALL' || e.literacy.db == _lit) &&
-            (_custody == 'ALL' || (_custody == 'incomplete') != (custody[e.id] ?? Custody.empty).complete) &&
-            (_q.isEmpty || e.matches(_q)))
-        .toList()
-      ..sort((a, b) => (a.code ?? a.name).compareTo(b.code ?? b.name));
+    final list =
+        all
+            .where(
+              (e) =>
+                  inBranch(branch, e.branch) &&
+                  (_lit == 'ALL' || e.literacy.db == _lit) &&
+                  (_custody == 'ALL' || (_custody == 'incomplete') != (custody[e.id] ?? Custody.empty).complete) &&
+                  (_q.isEmpty || e.matches(_q)),
+            )
+            .toList()
+          ..sort((a, b) => (a.code ?? a.name).compareTo(b.code ?? b.name));
 
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      PageHeader(
-        title: 'الموظفون والعهد (360°)',
-        subtitle: 'ملف شامل لكل موظف: الأجهزة والشرائح والملحقات والحسابات ونماذج الاستلام وإخلاء الطرف',
-        actions: [
-          if (user?.can(Permission.editEmployees) ?? false)
-            FilledButton.icon(
-                onPressed: () => openEmployeeForm(context), icon: const Icon(Icons.person_add_alt), label: const Text('إضافة موظف')),
-        ],
-      ),
-      Wrap(spacing: 12, runSpacing: 12, children: [
-        SearchField(hint: 'بحث بالاسم أو القسم أو الهاتف', onChanged: (v) => setState(() => _q = v)),
-        Select<String>(
-          value: _lit,
-          items: {'ALL': 'جميع مستويات الثقافة التقنية', for (final l in Literacy.values) l.db: l.label},
-          onChanged: (v) => setState(() => _lit = v),
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        PageHeader(
+          title: 'الموظفون والعهد (360°)',
+          subtitle: 'ملف شامل لكل موظف: الأجهزة والشرائح والملحقات والحسابات ونماذج الاستلام وإخلاء الطرف',
+          actions: [
+            if (user?.can(Permission.editEmployees) ?? false)
+              FilledButton.icon(
+                onPressed: () => openEmployeeForm(context),
+                icon: const Icon(Icons.person_add_alt),
+                label: const Text('إضافة موظف'),
+              ),
+          ],
         ),
-        Select<String>(
-          value: _custody,
-          items: const {'ALL': 'كل حالات العهدة', 'complete': 'عهدة مكتملة', 'incomplete': 'عهدة ناقصة / مطالبات'},
-          onChanged: (v) => setState(() => _custody = v),
+        KpiRow([
+          KpiCard(
+            label: 'الموظفون',
+            value: '${all.length}',
+            icon: Icons.groups_2_outlined,
+            color: AppColors.navy,
+            onTap: () => setState(() => _custody = 'ALL'),
+          ),
+          KpiCard(
+            label: 'لديهم عهدة',
+            value: '${all.where((e) => !(custody[e.id] ?? Custody.empty).isEmpty).length}',
+            icon: Icons.devices_other,
+            color: AppColors.sky,
+          ),
+          KpiCard(
+            label: 'عهدة ناقصة',
+            value: '${all.where((e) => !(custody[e.id] ?? Custody.empty).complete).length}',
+            icon: Icons.report_gmailerrorred,
+            color: AppColors.amber,
+            onTap: () => setState(() => _custody = 'incomplete'),
+          ),
+          KpiCard(
+            label: 'ثقافة تقنية ضعيفة',
+            value: '${all.where((e) => e.literacy == Literacy.weak).length}',
+            icon: Icons.school_outlined,
+            color: AppColors.rose,
+            onTap: () => setState(() => _lit = Literacy.weak.db),
+          ),
+        ]),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            SearchField(hint: 'بحث بالاسم أو القسم أو الهاتف', onChanged: (v) => setState(() => _q = v)),
+            Select<String>(
+              value: _lit,
+              items: {'ALL': 'جميع مستويات الثقافة التقنية', for (final l in Literacy.values) l.db: l.label},
+              onChanged: (v) => setState(() => _lit = v),
+            ),
+            Select<String>(
+              value: _custody,
+              items: const {'ALL': 'كل حالات العهدة', 'complete': 'عهدة مكتملة', 'incomplete': 'عهدة ناقصة / مطالبات'},
+              onChanged: (v) => setState(() => _custody = v),
+            ),
+          ],
         ),
-      ]),
-      const SizedBox(height: 16),
-      if (list.isEmpty) const EmptyState('لا يوجد موظفون مطابقون'),
-      LayoutBuilder(builder: (context, c) {
-        final cols = c.maxWidth > 1200 ? 3 : (c.maxWidth > 700 ? 2 : 1);
-        final w = (c.maxWidth - 12 * (cols - 1)) / cols;
-        return Wrap(spacing: 12, runSpacing: 12, children: [
-          for (final e in list) SizedBox(width: w, child: _EmployeeCard(e, custody[e.id] ?? Custody.empty)),
-        ]);
-      }),
-    ]);
+        const SizedBox(height: 16),
+        if (list.isEmpty) const EmptyState('لا يوجد موظفون مطابقون'),
+        LayoutBuilder(
+          builder: (context, c) {
+            final cols = c.maxWidth > 1200 ? 3 : (c.maxWidth > 700 ? 2 : 1);
+            final w = (c.maxWidth - 12 * (cols - 1)) / cols;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [for (final e in list) SizedBox(width: w, child: _EmployeeCard(e, custody[e.id] ?? Custody.empty))],
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -88,38 +134,68 @@ class _EmployeeCard extends StatelessWidget {
         onTap: () => context.go('/employees/${e.id}'),
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CircleAvatar(
-                backgroundColor: AppColors.navy,
-                child: Text(e.name.isEmpty ? '?' : e.name.characters.first, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: AppColors.navy,
+                    child: Text(
+                      e.name.isEmpty ? '?' : e.name.characters.first,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.name,
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                        ),
+                        Text(
+                          [e.department, e.grade].where((x) => x.isNotEmpty).join(' — '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_left, color: AppColors.muted),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(e.name, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
-                  Text([e.department, e.grade].where((x) => x.isNotEmpty).join(' — '),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                ]),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  Pill(e.branch, color: AppColors.amber),
+                  Pill('ثقافة تقنية: ${e.literacy.label}', color: e.literacy.color),
+                  if (e.status != EmploymentStatus.active) Pill(e.status.label, color: AppColors.muted),
+                ],
               ),
-              const Icon(Icons.chevron_left, color: AppColors.muted),
-            ]),
-            const SizedBox(height: 10),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              Pill(e.branch, color: AppColors.amber),
-              Pill('ثقافة تقنية: ${e.literacy.label}', color: e.literacy.color),
-              if (e.status != EmploymentStatus.active) Pill(e.status.label, color: AppColors.muted),
-            ]),
-            const SizedBox(height: 8),
-            Row(children: [
-              const Icon(Icons.laptop, size: 16, color: AppColors.muted),
-              const SizedBox(width: 6),
-              Expanded(
-                  child: Text(c.primary?.label ?? (c.devices.isEmpty ? 'لا توجد أجهزة بعهدته' : c.describe(c.devices)), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
-            ]),
-            const SizedBox(height: 8),
-            Pill('العهدة: ${c.statusText}', color: custodyColor),
-          ]),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.laptop, size: 16, color: AppColors.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      c.primary?.label ?? (c.devices.isEmpty ? 'لا توجد أجهزة بعهدته' : c.describe(c.devices)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Pill('العهدة: ${c.statusText}', color: custodyColor),
+            ],
+          ),
         ),
       ),
     );
@@ -127,10 +203,10 @@ class _EmployeeCard extends StatelessWidget {
 }
 
 void openEmployeeForm(BuildContext context, {Employee? existing}) => showAdaptiveForm(
-      context,
-      title: existing == null ? 'إضافة موظف جديد' : 'تعديل بيانات الموظف',
-      builder: (_) => _EmployeeForm(existing: existing),
-    );
+  context,
+  title: existing == null ? 'إضافة موظف جديد' : 'تعديل بيانات الموظف',
+  builder: (_) => _EmployeeForm(existing: existing),
+);
 
 class _EmployeeForm extends ConsumerStatefulWidget {
   const _EmployeeForm({this.existing});
@@ -197,58 +273,66 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
     const gap = SizedBox(height: 12);
     return Form(
       key: _form,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final k in _c.keys) ...[
-          TextFormField(
-            controller: _c[k],
-            decoration: InputDecoration(labelText: _labels[k]),
-            minLines: k == 'notes' ? 2 : 1,
-            maxLines: k == 'notes' ? 4 : 1,
-            textDirection: const {'phone', 'whatsapp', 'email'}.contains(k) ? TextDirection.ltr : null,
-            validator: switch (k) {
-              'name' => (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
-              'whatsapp' => (v) => (v ?? '').trim().isEmpty || Employee.e164(v!) != null ? null : 'رقم غير صحيح، اكتبه بالصيغة الدولية',
-              'email' => (v) => (v ?? '').trim().isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v!.trim()) ? null : 'بريد غير صحيح',
-              _ => null,
-            },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final k in _c.keys) ...[
+            TextFormField(
+              controller: _c[k],
+              decoration: InputDecoration(labelText: _labels[k]),
+              minLines: k == 'notes' ? 2 : 1,
+              maxLines: k == 'notes' ? 4 : 1,
+              textDirection: const {'phone', 'whatsapp', 'email'}.contains(k) ? TextDirection.ltr : null,
+              validator: switch (k) {
+                'name' => (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
+                'whatsapp' => (v) => (v ?? '').trim().isEmpty || Employee.e164(v!) != null ? null : 'رقم غير صحيح، اكتبه بالصيغة الدولية',
+                'email' => (
+                  v,
+                ) => (v ?? '').trim().isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v!.trim()) ? null : 'بريد غير صحيح',
+                _ => null,
+              },
+            ),
+            gap,
+          ],
+          Select<String>(
+            label: 'الفرع',
+            width: null,
+            value: _branch,
+            items: {for (final c in Branches.codes) c: Branches.label(c)},
+            onChanged: (v) => setState(() => _branch = v),
           ),
           gap,
-        ],
-        Select<String>(
-          label: 'الفرع',
-          width: null,
-          value: _branch,
-          items: {for (final c in Branches.codes) c: Branches.label(c)},
-          onChanged: (v) => setState(() => _branch = v),
-        ),
-        gap,
-        Select<Literacy>(
-          label: 'الثقافة التقنية',
-          width: null,
-          value: _lit,
-          items: {for (final l in Literacy.values) l: l.label},
-          onChanged: (v) => setState(() => _lit = v),
-        ),
-        gap,
-        Select<EmploymentStatus>(
-          label: 'الحالة الوظيفية',
-          width: null,
-          value: _status,
-          items: {for (final s in EmploymentStatus.values) s: s.label},
-          onChanged: (v) => setState(() => _status = v),
-        ),
-        gap,
-        TextFormField(
-          controller: _pass,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'باسويرد دخول الجهاز (اختياري)',
-            helperText: 'يُحفظ مشفراً ولا يظهر إلا لمدير تقنية المعلومات',
+          Select<Literacy>(
+            label: 'الثقافة التقنية',
+            width: null,
+            value: _lit,
+            items: {for (final l in Literacy.values) l: l.label},
+            onChanged: (v) => setState(() => _lit = v),
           ),
-        ),
-        const SizedBox(height: 20),
-        FilledButton(onPressed: _save, child: const Padding(padding: EdgeInsets.all(10), child: Text('حفظ'))),
-      ]),
+          gap,
+          Select<EmploymentStatus>(
+            label: 'الحالة الوظيفية',
+            width: null,
+            value: _status,
+            items: {for (final s in EmploymentStatus.values) s: s.label},
+            onChanged: (v) => setState(() => _status = v),
+          ),
+          gap,
+          TextFormField(
+            controller: _pass,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'باسويرد دخول الجهاز (اختياري)',
+              helperText: 'يُحفظ مشفراً ولا يظهر إلا لمدير تقنية المعلومات',
+            ),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: _save,
+            child: const Padding(padding: EdgeInsets.all(10), child: Text('حفظ')),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -36,13 +36,15 @@ class AuditService {
     }
   }
 
-  static Future<void> send(SupabaseClient c, AuditEntry e) => c.rpc('audit_write', params: {
-        'p_action': e.action,
-        'p_target_table': null,
-        'p_target_id': null,
-        'p_details': {'text': e.details, 'client_time': e.at.toUtc().toIso8601String()},
-      });
+  static Future<void> send(SupabaseClient c, AuditEntry e) => c.rpc(
+    'audit_write',
+    params: {
+      'p_action': e.action,
+      'p_target_table': null,
+      'p_target_id': null,
+      'p_details': {'text': e.details, 'client_time': e.at.toUtc().toIso8601String()},
+    },
+  );
 
-  List<AuditEntry> local() =>
-      _store.all(table).map(AuditEntry.fromJson).toList()..sort((a, b) => b.at.compareTo(a.at));
+  List<AuditEntry> local() => _store.all(table).map(AuditEntry.fromJson).toList()..sort((a, b) => b.at.compareTo(a.at));
 }

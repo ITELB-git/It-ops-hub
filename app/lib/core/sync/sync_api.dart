@@ -23,13 +23,12 @@ class SupabaseSyncApi implements SyncApi {
       List<Map<String, dynamic>>.from(await _c.rpc('sync_push', params: {'p_table': table, 'p_rows': rows}) as List);
 
   @override
-  Future<Map<String, dynamic>> pull(String table, String since, String? afterId, int limit) async =>
-      Map<String, dynamic>.from(await _c.rpc('sync_pull',
-          params: {'p_table': table, 'p_since': since, 'p_after_id': afterId, 'p_limit': limit}) as Map);
+  Future<Map<String, dynamic>> pull(String table, String since, String? afterId, int limit) async => Map<String, dynamic>.from(
+    await _c.rpc('sync_pull', params: {'p_table': table, 'p_since': since, 'p_after_id': afterId, 'p_limit': limit}) as Map,
+  );
 
   @override
-  Future<List<Map<String, dynamic>>> lookups() async =>
-      List<Map<String, dynamic>>.from(await _c.from('lookups').select());
+  Future<List<Map<String, dynamic>>> lookups() async => List<Map<String, dynamic>>.from(await _c.from('lookups').select());
 
   @override
   Future<Map<String, dynamic>?> orgSettings() => _c.from('org_settings').select().maybeSingle();

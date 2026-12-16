@@ -32,8 +32,9 @@ Future<void> _loadFonts() async {
   await cairo.load();
   final icons = FontLoader('MaterialIcons');
   final sdk = Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter';
-  icons.addFont(Future.value(ByteData.sublistView(
-      File('$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync())));
+  icons.addFont(
+    Future.value(ByteData.sublistView(File('$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync())),
+  );
   await icons.load();
 }
 
@@ -57,8 +58,12 @@ void main() {
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       final key = GlobalKey();
-      await tester.pumpWidget(RepaintBoundary(
-          key: key, child: UncontrolledProviderScope(container: c, child: const ItmsApp())));
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: UncontrolledProviderScope(container: c, child: const ItmsApp()),
+        ),
+      );
 
       final dir = Directory('build/login_frames/${e.key}')..createSync(recursive: true);
       var n = 0;

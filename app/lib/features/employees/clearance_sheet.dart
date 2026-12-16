@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,56 +60,65 @@ class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
   @override
   Widget build(BuildContext context) {
     final c = ref.watch(custodyProvider(widget.e.id));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SegmentedButton<ClearanceKind>(
-        segments: const [
-          ButtonSegment(value: ClearanceKind.handover, label: Text('استلام عهدة'), icon: Icon(Icons.call_received)),
-          ButtonSegment(value: ClearanceKind.clearance, label: Text('إخلاء طرف'), icon: Icon(Icons.assignment_turned_in_outlined)),
-        ],
-        selected: {_kind},
-        onSelectionChanged: (s) => setState(() => _kind = s.first),
-      ),
-      const SizedBox(height: 12),
-      Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<ClearanceKind>(
+          segments: const [
+            ButtonSegment(value: ClearanceKind.handover, label: Text('استلام عهدة'), icon: Icon(Icons.call_received)),
+            ButtonSegment(value: ClearanceKind.clearance, label: Text('إخلاء طرف'), icon: Icon(Icons.assignment_turned_in_outlined)),
+          ],
+          selected: {_kind},
+          onSelectionChanged: (s) => setState(() => _kind = s.first),
+        ),
+        const SizedBox(height: 12),
+        Text(
           c.isEmpty
               ? 'لا توجد عهدة مسجلة بعهدة الموظف'
               : 'الأجهزة: ${c.describe(c.devices)}${c.sims.isEmpty ? '' : '\nالشرائح: ${c.simsText}'}',
-          style: const TextStyle(fontSize: 13)),
-      if (c.missing.isNotEmpty) ...[
+          style: const TextStyle(fontSize: 13),
+        ),
+        if (c.missing.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Pill('نواقص: ${c.missing.map((a) => a.label).join('، ')}', color: AppColors.rose),
+        ],
+        const SizedBox(height: 12),
+        const Text('توقيع الموظف:', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.muted),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Signature(controller: _sig, height: 160, backgroundColor: const Color(0xFFF8FAFC)),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(onPressed: _sig.clear, icon: const Icon(Icons.refresh), label: const Text('مسح التوقيع')),
+        ),
         const SizedBox(height: 8),
-        Pill('نواقص: ${c.missing.map((a) => a.label).join('، ')}', color: AppColors.rose),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy ? null : () => _print(share: false),
+                icon: const Icon(Icons.print),
+                label: const Text('طباعة A4'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : () => _print(share: true),
+                icon: const Icon(Icons.share),
+                label: const Text('حفظ / مشاركة PDF'),
+              ),
+            ),
+          ],
+        ),
       ],
-      const SizedBox(height: 12),
-      const Text('توقيع الموظف:', style: TextStyle(fontWeight: FontWeight.w800)),
-      const SizedBox(height: 6),
-      Container(
-        decoration: BoxDecoration(border: Border.all(color: AppColors.muted), borderRadius: BorderRadius.circular(12)),
-        clipBehavior: Clip.antiAlias,
-        child: Signature(controller: _sig, height: 160, backgroundColor: const Color(0xFFF8FAFC)),
-      ),
-      Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: TextButton.icon(onPressed: _sig.clear, icon: const Icon(Icons.refresh), label: const Text('مسح التوقيع')),
-      ),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: _busy ? null : () => _print(share: false),
-            icon: const Icon(Icons.print),
-            label: const Text('طباعة A4'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _busy ? null : () => _print(share: true),
-            icon: const Icon(Icons.share),
-            label: const Text('حفظ / مشاركة PDF'),
-          ),
-        ),
-      ]),
-    ]);
+    );
   }
 }
 
@@ -123,81 +131,122 @@ Future<Uint8List> buildClearancePdf(Employee e, Custody c, ClearanceKind kind, U
   final date = intl.DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now());
 
   pw.Widget row(String k, String v) => pw.Container(
-        padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
-        decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300))),
-        child: pw.Row(children: [
-          pw.SizedBox(width: 140, child: pw.Text(k, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
-          pw.Expanded(child: pw.Text(v.isEmpty ? '-' : v)),
-        ]),
-      );
+    padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+    decoration: const pw.BoxDecoration(
+      border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300)),
+    ),
+    child: pw.Row(
+      children: [
+        pw.SizedBox(
+          width: 140,
+          child: pw.Text(k, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        ),
+        pw.Expanded(child: pw.Text(v.isEmpty ? '-' : v)),
+      ],
+    ),
+  );
 
   pw.Widget check(String k, bool ok) => pw.Container(
-        padding: const pw.EdgeInsets.all(6),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: ok ? PdfColors.green700 : PdfColors.red700),
-          borderRadius: pw.BorderRadius.circular(6),
-        ),
-        child: pw.Text('${ok ? '✓' : '✗'}  $k', style: pw.TextStyle(color: ok ? PdfColors.green800 : PdfColors.red800)),
-      );
+    padding: const pw.EdgeInsets.all(6),
+    decoration: pw.BoxDecoration(
+      border: pw.Border.all(color: ok ? PdfColors.green700 : PdfColors.red700),
+      borderRadius: pw.BorderRadius.circular(6),
+    ),
+    child: pw.Text('${ok ? '✓' : '✗'}  $k', style: pw.TextStyle(color: ok ? PdfColors.green800 : PdfColors.red800)),
+  );
 
   final doc = pw.Document(theme: theme, title: title, author: OrgSettings.printedHeader);
-  doc.addPage(pw.Page(
-    pageFormat: PdfPageFormat.a4,
-    textDirection: pw.TextDirection.rtl,
-    margin: const pw.EdgeInsets.all(32),
-    build: (ctx) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      pw.Container(
-        color: navy,
-        padding: const pw.EdgeInsets.all(14),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(OrgSettings.printedHeader, style: pw.TextStyle(color: PdfColors.white, fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            pw.Text(OrgSettings.orgName.trim().isEmpty ? AppConfig.appName : 'قسم تقنية المعلومات — ${AppConfig.appName}', style: const pw.TextStyle(color: PdfColors.white, fontSize: 10)),
-          ]),
-          pw.Text(date, style: const pw.TextStyle(color: PdfColors.white, fontSize: 10)),
-        ]),
+  doc.addPage(
+    pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      textDirection: pw.TextDirection.rtl,
+      margin: const pw.EdgeInsets.all(32),
+      build: (ctx) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Container(
+            color: navy,
+            padding: const pw.EdgeInsets.all(14),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      OrgSettings.printedHeader,
+                      style: pw.TextStyle(color: PdfColors.white, fontSize: 16, fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.Text(
+                      OrgSettings.orgName.trim().isEmpty ? AppConfig.appName : 'قسم تقنية المعلومات — ${AppConfig.appName}',
+                      style: const pw.TextStyle(color: PdfColors.white, fontSize: 10),
+                    ),
+                  ],
+                ),
+                pw.Text(date, style: const pw.TextStyle(color: PdfColors.white, fontSize: 10)),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Center(
+            child: pw.Text(
+              title,
+              style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: navy),
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          if (docNumber != null) row('رقم النموذج', docNumber),
+          row('اسم الموظف', e.name),
+          row('الرقم الوظيفي', e.code ?? ''),
+          row('القسم / الوظيفة', [e.department, e.grade].where((x) => x.isNotEmpty).join(' — ')),
+          row('الفرع', e.branch),
+          for (final d in c.devices)
+            row(
+              d.categoryLabel,
+              [d.brand, d.model, if (d.serial.isNotEmpty) 'S/N ${d.serial}', d.osType ?? ''].where((x) => x.isNotEmpty).join(' '),
+            ),
+          for (final s in c.sims) row('شريحة ${s.providerLabel}', '${s.number} ${s.package}'),
+          if (c.isEmpty) row('العهدة', 'لا توجد'),
+          row('الحسابات الرقمية', e.notes),
+          if (c.accessories.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            pw.Text('الملحقات:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 6),
+            pw.Wrap(spacing: 8, runSpacing: 6, children: [for (final a in c.accessories) check(a.label, a.isPresent)]),
+          ],
+          pw.SizedBox(height: 10),
+          row('حالة العهدة', c.statusText),
+          pw.SizedBox(height: 14),
+          pw.Text(
+            kind == ClearanceKind.clearance
+                ? 'أقر أنا الموظف المذكور أعلاه بأنني قمت بتسليم العهدة الموضحة أعلاه إلى قسم تقنية المعلومات، وأن النواقص المذكورة (إن وجدت) تحت مسؤوليتي.'
+                : 'أقر أنا الموظف المذكور أعلاه بأنني استلمت العهدة الموضحة أعلاه بحالة سليمة، وألتزم بالمحافظة عليها وإعادتها عند الطلب.',
+            style: const pw.TextStyle(fontSize: 10),
+          ),
+          pw.Spacer(),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Column(
+                children: [
+                  if (signature != null) pw.Image(pw.MemoryImage(signature), height: 70, width: 200),
+                  pw.Container(width: 200, height: 1, color: PdfColors.grey600),
+                  pw.Text('توقيع الموظف'),
+                ],
+              ),
+              pw.Column(
+                children: [
+                  pw.SizedBox(height: 70),
+                  pw.Container(width: 200, height: 1, color: PdfColors.grey600),
+                  pw.Text('مدير تقنية المعلومات'),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
-      pw.SizedBox(height: 14),
-      pw.Center(child: pw.Text(title, style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: navy))),
-      pw.SizedBox(height: 14),
-      if (docNumber != null) row('رقم النموذج', docNumber),
-      row('اسم الموظف', e.name),
-      row('الرقم الوظيفي', e.code ?? ''),
-      row('القسم / الوظيفة', [e.department, e.grade].where((x) => x.isNotEmpty).join(' — ')),
-      row('الفرع', e.branch),
-      for (final d in c.devices) row(d.categoryLabel, [d.brand, d.model, if (d.serial.isNotEmpty) 'S/N ${d.serial}', d.osType ?? ''].where((x) => x.isNotEmpty).join(' ')),
-      for (final s in c.sims) row('شريحة ${s.providerLabel}', '${s.number} ${s.package}'),
-      if (c.isEmpty) row('العهدة', 'لا توجد'),
-      row('الحسابات الرقمية', e.notes),
-      if (c.accessories.isNotEmpty) ...[
-        pw.SizedBox(height: 12),
-        pw.Text('الملحقات:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-        pw.SizedBox(height: 6),
-        pw.Wrap(spacing: 8, runSpacing: 6, children: [for (final a in c.accessories) check(a.label, a.isPresent)]),
-      ],
-      pw.SizedBox(height: 10),
-      row('حالة العهدة', c.statusText),
-      pw.SizedBox(height: 14),
-      pw.Text(
-        kind == ClearanceKind.clearance
-            ? 'أقر أنا الموظف المذكور أعلاه بأنني قمت بتسليم العهدة الموضحة أعلاه إلى قسم تقنية المعلومات، وأن النواقص المذكورة (إن وجدت) تحت مسؤوليتي.'
-            : 'أقر أنا الموظف المذكور أعلاه بأنني استلمت العهدة الموضحة أعلاه بحالة سليمة، وألتزم بالمحافظة عليها وإعادتها عند الطلب.',
-        style: const pw.TextStyle(fontSize: 10),
-      ),
-      pw.Spacer(),
-      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-        pw.Column(children: [
-          if (signature != null) pw.Image(pw.MemoryImage(signature), height: 70, width: 200),
-          pw.Container(width: 200, height: 1, color: PdfColors.grey600),
-          pw.Text('توقيع الموظف'),
-        ]),
-        pw.Column(children: [
-          pw.SizedBox(height: 70),
-          pw.Container(width: 200, height: 1, color: PdfColors.grey600),
-          pw.Text('مدير تقنية المعلومات'),
-        ]),
-      ]),
-    ]),
-  ));
+    ),
+  );
   return doc.save();
 }

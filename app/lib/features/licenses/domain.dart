@@ -54,18 +54,25 @@ class License implements Entity {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'vendor_id': OrgData.vendorIdOf(organization),
-        'category': category,
-        'start_date': _d(startsOn),
-        'expiry_date': _d(expiresOn),
-        'reference_number': reference.isEmpty ? null : reference,
-      };
+    'id': id,
+    'title': title,
+    'vendor_id': OrgData.vendorIdOf(organization),
+    'category': category,
+    'start_date': _d(startsOn),
+    'expiry_date': _d(expiresOn),
+    'reference_number': reference.isEmpty ? null : reference,
+  };
 
   License renewed([int days = 365]) {
     final t = _today();
     return License(
-        id: id, title: title, organization: organization, category: category, reference: reference, startsOn: t, expiresOn: t.add(Duration(days: days)));
+      id: id,
+      title: title,
+      organization: organization,
+      category: category,
+      reference: reference,
+      startsOn: t,
+      expiresOn: t.add(Duration(days: days)),
+    );
   }
 }

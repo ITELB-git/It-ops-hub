@@ -40,7 +40,10 @@ enum Permission {
 
   static Set<Permission> fromCodes(Iterable<String> codes) {
     final c = codes.toSet();
-    return {for (final p in values) if (c.contains(p.code)) p};
+    return {
+      for (final p in values)
+        if (c.contains(p.code)) p,
+    };
   }
 }
 

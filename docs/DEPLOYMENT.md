@@ -21,6 +21,10 @@
    supabase secrets set VAULT_KEY_ID=k1 VAULT_KEY_k1=$(openssl rand -base64 32)
    supabase functions deploy vault
    supabase functions deploy invite-user
+   # Optional: automatic reading of signed custody forms with Claude.
+   # Without this key the app still works; technicians type the reading by hand.
+   supabase secrets set ANTHROPIC_API_KEY=<key from console.anthropic.com>
+   supabase functions deploy extract-custody
    ```
    احتفظ بنسخة من المفتاح في مكان آمن؛ بدونه لا يمكن قراءة كلمات المرور المخزنة.
 3. حدّد نطاق بريد الجهة وأنشئ أول مدير (مرة واحدة فقط، من SQL Editor):

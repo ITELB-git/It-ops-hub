@@ -26,14 +26,8 @@ class WebLocalStore extends LocalStore with ChangeNotifierStore {
   final Map<String, Set<String>> _dirty = {};
   final Map<String, String> _meta = {};
 
-  void _persist() => _prefs.setString(
-        _key,
-        jsonEncode({
-          'docs': _docs,
-          'dirty': _dirty.map((k, v) => MapEntry(k, v.toList())),
-          'meta': _meta,
-        }),
-      );
+  void _persist() =>
+      _prefs.setString(_key, jsonEncode({'docs': _docs, 'dirty': _dirty.map((k, v) => MapEntry(k, v.toList())), 'meta': _meta}));
 
   @override
   List<Map<String, dynamic>> all(String table) =>

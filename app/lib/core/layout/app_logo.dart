@@ -10,15 +10,15 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: const Color(0x3338BDF8),
-          borderRadius: BorderRadius.circular(size * 0.28),
-          border: Border.all(color: const Color(0x8038BDF8)),
-        ),
-        child: CustomPaint(painter: _LogoPainter()),
-      );
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: const Color(0x3338BDF8),
+      borderRadius: BorderRadius.circular(size * 0.28),
+      border: Border.all(color: const Color(0x8038BDF8)),
+    ),
+    child: CustomPaint(painter: _LogoPainter()),
+  );
 }
 
 class _LogoPainter extends CustomPainter {
@@ -35,8 +35,9 @@ class _LogoPainter extends CustomPainter {
     }
     final tp = TextPainter(
       text: TextSpan(
-          text: 'IT',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 34 * s, color: Colors.white)),
+        text: 'IT',
+        style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 34 * s, color: Colors.white),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, Offset((size.width - tp.width) / 2, (size.height - tp.height) / 2));
@@ -53,16 +54,26 @@ class AppLogoTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = dark ? AppColors.navy : Colors.white;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        decoration: dark ? BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(12)) : null,
-        child: const AppLogo(),
-      ),
-      const SizedBox(width: 10),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(AppConfig.appName, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 16)),
-        Text(AppConfig.tagline, style: TextStyle(color: c.withValues(alpha: 0.7), fontSize: 11)),
-      ]),
-    ]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          decoration: dark ? BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(12)) : null,
+          child: const AppLogo(),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AppConfig.appName,
+              style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            Text(AppConfig.tagline, style: TextStyle(color: c.withValues(alpha: 0.7), fontSize: 11)),
+          ],
+        ),
+      ],
+    );
   }
 }

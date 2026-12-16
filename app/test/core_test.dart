@@ -65,7 +65,12 @@ void main() {
   test('license countdown and renewal', () {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final l = License(id: '1', title: 't', startsOn: today.subtract(const Duration(days: 351)), expiresOn: today.add(const Duration(days: 14)));
+    final l = License(
+      id: '1',
+      title: 't',
+      startsOn: today.subtract(const Duration(days: 351)),
+      expiresOn: today.add(const Duration(days: 14)),
+    );
     expect(l.daysLeft, 14);
     expect(l.isUrgent, isTrue);
     expect(l.renewed().daysLeft, 365);

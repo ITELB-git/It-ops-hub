@@ -37,10 +37,7 @@ Future<void> main() async {
   OrgSettings.load(store);
   LegacyMigration.run(store);
 
-  final container = ProviderContainer(overrides: [
-    storeProvider.overrideWithValue(store),
-    supabaseProvider.overrideWithValue(client),
-  ]);
+  final container = ProviderContainer(overrides: [storeProvider.overrideWithValue(store), supabaseProvider.overrideWithValue(client)]);
   await container.read(sessionProvider.notifier).restore();
   container.read(syncProvider.notifier).start(AppConfig.syncInterval);
 

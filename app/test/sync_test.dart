@@ -61,7 +61,10 @@ class FakeServer implements SyncApi {
   @override
   Future<List<Map<String, dynamic>>> lookups() async => const [];
   @override
-  Future<Map<String, dynamic>?> orgSettings() async => {'org_name': 'جهة تجريبية', 'allowed_email_domains': ['example.org']};
+  Future<Map<String, dynamic>?> orgSettings() async => {
+    'org_name': 'جهة تجريبية',
+    'allowed_email_domains': ['example.org'],
+  };
   @override
   Future<void> audit(String action, Map<String, dynamic> details) async {}
 }

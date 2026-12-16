@@ -45,18 +45,14 @@ class LocalAuthService implements AuthService {
     if (pin.length < 4) throw ArgumentError('PIN must be at least 4 digits');
     final rnd = Random.secure();
     final salt = List<int>.generate(16, (_) => rnd.nextInt(256));
-    _store.put(
-      table,
-      {
-        'id': newId(),
-        'name': name,
-        'role': role.db,
-        'branch': branch,
-        'salt': base64Encode(salt),
-        'hash': await _hash(pin, salt),
-      },
-      dirty: false,
-    );
+    _store.put(table, {
+      'id': newId(),
+      'name': name,
+      'role': role.db,
+      'branch': branch,
+      'salt': base64Encode(salt),
+      'hash': await _hash(pin, salt),
+    }, dirty: false);
   }
 
   void deleteUser(String id) => _store.hardDelete(table, id);
@@ -68,8 +64,7 @@ class LocalAuthService implements AuthService {
     return r['branch'] == null ? null : [r['branch'] as String];
   }
 
-  static Map<String, bool> overridesOf(Map<String, dynamic> r) =>
-      Map<String, bool>.from((r['overrides'] as Map?) ?? const {});
+  static Map<String, bool> overridesOf(Map<String, dynamic> r) => Map<String, bool>.from((r['overrides'] as Map?) ?? const {});
 
   /// Role, branches and active flag (personal permissions: [setOverride]).
   void updateUser(String id, {AppRole? role, List<String>? sites, bool setSites = false, bool? active}) {

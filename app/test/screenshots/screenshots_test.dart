@@ -17,10 +17,12 @@ import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
 import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/features/auth/login_backdrop.dart';
+import 'package:it_ops_hub/features/custody/custody_docs_page.dart';
 import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
 import 'package:it_ops_hub/core/storage/local_store_native.dart';
+
 import '../fixtures/sample_data.dart';
 
 Future<void> _loadFonts() async {
@@ -31,18 +33,16 @@ Future<void> _loadFonts() async {
   await cairo.load();
   final icons = FontLoader('MaterialIcons');
   final sdk = Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter';
-  icons.addFont(Future.value(ByteData.sublistView(
-      File('$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync())));
+  icons.addFont(
+    Future.value(ByteData.sublistView(File('$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytesSync())),
+  );
   await icons.load();
 }
 
 void main() {
   FlutterSecureStorage.setMockInitialValues({});
 
-  final cases = {
-    'desktop': const Size(1440, 900),
-    'phone': const Size(412, 892),
-  };
+  final cases = {'desktop': const Size(1440, 900), 'phone': const Size(412, 892)};
   for (final entry in cases.entries) {
     testWidgets('screenshots ${entry.key}', (tester) async {
       await tester.runAsync(_loadFonts);
@@ -54,6 +54,7 @@ void main() {
       final store = SqliteLocalStore.memory();
       await tester.runAsync(() async {
         loadSampleData(store);
+        addSampleCustodyDocs(store);
         final auth = LocalAuthService(store);
         await auth.createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
         await auth.createUser(name: 'أخصائي شبكات تجريبي', role: AppRole.itSpecialist, branch: 'HQ', pin: '1234');
@@ -66,13 +67,29 @@ void main() {
         auth.updateUser(id('دعم فني موقوف'), active: false);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
-      await tester.runAsync(() => c.read(sessionProvider.notifier)
-          .signIn(LocalAuthService(store).users.firstWhere((u) => u['role'] == 'it_manager')['id'] as String, '1234'));
+      await tester.runAsync(
+        () => c
+            .read(sessionProvider.notifier)
+            .signIn(LocalAuthService(store).users.firstWhere((u) => u['role'] == 'it_manager')['id'] as String, '1234'),
+      );
       await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
       await tester.pumpAndSettle();
 
       final emp = store.all('employees').firstWhere((e) => e['emp_code'] == 'EMP-03')['id'];
-      for (final p in ['/dashboard', '/devices', '/employees', '/employees/$emp', '/tickets', '/licenses', '/team']) {
+      for (final p in [
+        '/dashboard',
+        '/devices',
+        '/employees',
+        '/employees/$emp',
+        '/custody',
+        '/tickets',
+        '/licenses',
+        '/sims',
+        '/reports',
+        '/audit',
+        '/team',
+        '/settings',
+      ]) {
         c.read(routerProvider).go(p);
         await tester.pumpAndSettle();
         if (p == '/team' && entry.key == 'desktop') {
@@ -81,6 +98,24 @@ void main() {
         }
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
+      }
+
+      // Review of signed custody forms: one with a difference, one matching.
+      c.read(routerProvider).go('/custody');
+      await tester.pumpAndSettle();
+      for (final (doc, name) in [('cd-sample-5', 'custody_review_diff'), ('cd-sample-3', 'custody_review_ok')]) {
+        showCustodyReview(tester.element(find.byType(CustodyDocsPage)), doc);
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          for (final el in find.byType(Image).evaluate()) {
+            await precacheImage((el.widget as Image).image, el);
+          }
+        });
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
+        Navigator.of(tester.element(find.byType(CustodyDocsPage)), rootNavigator: true).pop();
+        await tester.pumpAndSettle();
       }
     });
   }

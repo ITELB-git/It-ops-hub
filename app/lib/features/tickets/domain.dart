@@ -17,19 +17,22 @@ enum TicketStatus {
   final String db;
   final String label;
   final Color color;
-  static TicketStatus parse(String? v) =>
-      v == 'received' ? received : values.firstWhere((e) => e.db == v, orElse: () => received);
+  static TicketStatus parse(String? v) => v == 'received' ? received : values.firstWhere((e) => e.db == v, orElse: () => received);
 }
 
 enum TicketPriority {
-  low('low', 'منخفضة'),
-  medium('medium', 'متوسطة'),
-  high('high', 'عالية'),
-  critical('critical', 'حرجة');
+  low('low', 'منخفضة', 4320, AppColors.muted),
+  medium('medium', 'متوسطة', 1440, AppColors.sky),
+  high('high', 'عالية', 480, AppColors.amber),
+  critical('critical', 'حرجة', 240, AppColors.rose);
 
-  const TicketPriority(this.db, this.label);
+  const TicketPriority(this.db, this.label, this.resolutionMinutes, this.color);
   final String db;
   final String label;
+
+  /// Default resolution time (same as the server's sla_policies seed).
+  final int resolutionMinutes;
+  final Color color;
   static TicketPriority parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => medium);
 }
 
@@ -52,7 +55,13 @@ class Ticket implements Entity {
     required this.createdAt,
     this.resolvedAt,
     this.resolutionNotes = '',
+    this.slaDueAt,
   });
+
+  /// Set by the server from the SLA policy; computed locally until synced.
+  final DateTime? slaDueAt;
+  DateTime get dueAt => slaDueAt ?? createdAt.add(Duration(minutes: priority.resolutionMinutes));
+  bool get isOverdue => isOpen && DateTime.now().isAfter(dueAt);
 
   @override
   final String id;
@@ -86,47 +95,48 @@ class Ticket implements Entity {
   bool get isOpen => const {TicketStatus.received, TicketStatus.inProgress, TicketStatus.waitingUser}.contains(status);
 
   factory Ticket.fromJson(Map<String, dynamic> j) => Ticket(
-        id: s(j, 'id'),
-        number: (j['ticket_number'] as num?)?.toInt(),
-        employeeId: sn(j, 'employee_id'),
-        branch: OrgData.siteCodeOf(sn(j, 'site_id')),
-        category: s(j, 'category', 'other'),
-        assetId: sn(j, 'asset_id'),
-        description: s(j, 'description'),
-        status: TicketStatus.parse(sn(j, 'status')),
-        priority: TicketPriority.parse(sn(j, 'priority')),
-        source: s(j, 'source_channel', 'it_app'),
-        assignedTo: sn(j, 'assigned_it_user_id'),
-        reporterPhone: sn(j, 'reporter_phone'),
-        createdAt: dt(j, 'created_at') ?? DateTime.now(),
-        resolvedAt: dt(j, 'resolved_at'),
-        resolutionNotes: s(j, 'resolution_notes'),
-      );
+    id: s(j, 'id'),
+    number: (j['ticket_number'] as num?)?.toInt(),
+    employeeId: sn(j, 'employee_id'),
+    branch: OrgData.siteCodeOf(sn(j, 'site_id')),
+    category: s(j, 'category', 'other'),
+    assetId: sn(j, 'asset_id'),
+    description: s(j, 'description'),
+    status: TicketStatus.parse(sn(j, 'status')),
+    priority: TicketPriority.parse(sn(j, 'priority')),
+    source: s(j, 'source_channel', 'it_app'),
+    assignedTo: sn(j, 'assigned_it_user_id'),
+    reporterPhone: sn(j, 'reporter_phone'),
+    createdAt: dt(j, 'created_at') ?? DateTime.now(),
+    resolvedAt: dt(j, 'resolved_at'),
+    resolutionNotes: s(j, 'resolution_notes'),
+    slaDueAt: dt(j, 'sla_due_at'),
+  );
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        if (number != null) 'ticket_number': number,
-        'employee_id': employeeId,
-        'site_id': OrgData.siteIdOf(branch),
-        'category': category,
-        'asset_id': assetId,
-        'description': description,
-        'status': status.db,
-        'priority': priority.db,
-        'source_channel': source,
-        'assigned_it_user_id': assignedTo,
-        if (reporterPhone != null) 'reporter_phone': reporterPhone,
-        'created_at': createdAt.toUtc().toIso8601String(),
-        'resolved_at': resolvedAt?.toUtc().toIso8601String(),
-        'resolution_notes': resolutionNotes.isEmpty ? null : resolutionNotes,
-      };
+    'id': id,
+    if (number != null) 'ticket_number': number,
+    'employee_id': employeeId,
+    'site_id': OrgData.siteIdOf(branch),
+    'category': category,
+    'asset_id': assetId,
+    'description': description,
+    'status': status.db,
+    'priority': priority.db,
+    'source_channel': source,
+    'assigned_it_user_id': assignedTo,
+    if (reporterPhone != null) 'reporter_phone': reporterPhone,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'resolved_at': resolvedAt?.toUtc().toIso8601String(),
+    'resolution_notes': resolutionNotes.isEmpty ? null : resolutionNotes,
+  };
 
   Ticket withStatus(TicketStatus st) => Ticket.fromJson({
-        ...toJson(),
-        'status': st.db,
-        'resolved_at': st == TicketStatus.resolved || st == TicketStatus.closed
-            ? (resolvedAt ?? DateTime.now()).toUtc().toIso8601String()
-            : null,
-      });
+    ...toJson(),
+    'status': st.db,
+    'resolved_at': st == TicketStatus.resolved || st == TicketStatus.closed
+        ? (resolvedAt ?? DateTime.now()).toUtc().toIso8601String()
+        : null,
+  });
 }

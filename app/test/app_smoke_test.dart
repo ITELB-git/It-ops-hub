@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,13 +12,25 @@ import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
 import 'package:it_ops_hub/core/storage/local_store_native.dart';
+
 import 'fixtures/sample_data.dart';
+
+/// Real fonts: the default test font draws every glyph as a wide box, which
+/// reports overflows that do not happen with the app's Cairo font.
+Future<void> _loadFonts() async {
+  final cairo = FontLoader('Cairo');
+  for (final w in ['400', '700', '800']) {
+    cairo.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Cairo-$w.ttf').readAsBytesSync())));
+  }
+  await cairo.load();
+}
 
 void main() {
   FlutterSecureStorage.setMockInitialValues({});
 
   for (final size in [const Size(1440, 900), const Size(400, 860)]) {
     testWidgets('sign in and browse all screens at ${size.width}px', (tester) async {
+      await tester.runAsync(_loadFonts);
       await initializeDateFormatting('ar');
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -36,10 +51,22 @@ void main() {
       expect(find.text('لوحة القيادة'), findsWidgets);
 
       final router = container.read(routerProvider);
-      for (final path in ['/devices', '/employees', '/sims', '/tickets', '/licenses', '/audit', '/settings']) {
+      for (final path in [
+        '/devices',
+        '/employees',
+        '/custody',
+        '/sims',
+        '/tickets',
+        '/licenses',
+        '/reports',
+        '/audit',
+        '/team',
+        '/settings',
+      ]) {
         router.go(path);
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: path);
+        final ex = tester.takeException();
+        expect(ex, isNull, reason: '$path: ${ex is FlutterError ? ex.toStringDeep() : ex}');
       }
       final emp = store.all('employees').first['id'];
       router.go('/employees/$emp');

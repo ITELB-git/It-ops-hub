@@ -105,24 +105,33 @@ abstract final class PermissionCatalog {
   }
 
   static const _helpDesk = {
-    'org.read', 'employees.read', 'assets.read', 'sims.read', 'custody.read', 'systems.read',
-    'licenses.read', 'tickets.read', 'tickets.write', 'lifecycle.read', 'export.run',
+    'org.read',
+    'employees.read',
+    'assets.read',
+    'sims.read',
+    'custody.read',
+    'systems.read',
+    'licenses.read',
+    'tickets.read',
+    'tickets.write',
+    'lifecycle.read',
+    'export.run',
   };
 
   /// Default permissions of a role (same rules as the database seed).
   static Set<String> roleDefaults(AppRole role) => switch (role) {
-        AppRole.itManager => {for (final p in all) p.code},
-        AppRole.itSpecialist => {
-            for (final p in all)
-              if ((p.code.endsWith('.read') ||
-                      p.code.endsWith('.write') ||
-                      const {'custody.verify', 'export.run', 'vault.read_meta'}.contains(p.code)) &&
-                  p.module != 'strategy' &&
-                  p.code != 'org.write')
-                p.code,
-          },
-        AppRole.helpDesk => _helpDesk,
-      };
+    AppRole.itManager => {for (final p in all) p.code},
+    AppRole.itSpecialist => {
+      for (final p in all)
+        if ((p.code.endsWith('.read') ||
+                p.code.endsWith('.write') ||
+                const {'custody.verify', 'export.run', 'vault.read_meta'}.contains(p.code)) &&
+            p.module != 'strategy' &&
+            p.code != 'org.write')
+          p.code,
+    },
+    AppRole.helpDesk => _helpDesk,
+  };
 
   /// Role defaults with the person's grants added and revocations removed.
   static Set<String> effective(AppRole role, Map<String, bool> overrides) {

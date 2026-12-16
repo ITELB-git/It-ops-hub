@@ -617,9 +617,7 @@ class _SignInButtonState extends State<_SignInButton> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          gradient: LinearGradient(
-            colors: _hover ? const [AppColors.sky, Color(0xFF0369A1)] : const [AppColors.navy, Color(0xFF16406A)],
-          ),
+          gradient: LinearGradient(colors: _hover ? const [AppColors.sky, Color(0xFF0369A1)] : const [AppColors.navy, Color(0xFF16406A)]),
           boxShadow: [
             BoxShadow(
               color: (_hover ? AppColors.sky : AppColors.navy).withValues(alpha: _hover ? 0.35 : 0.18),
@@ -775,21 +773,21 @@ class _SetPasswordDialogState extends State<SetPasswordDialog> {
   }
 
   Future<void> _send() => _step(() async {
-        final e = _email.text.trim().toLowerCase();
-        if (!e.contains('@')) throw 'أدخل بريد العمل';
-        await widget.client.auth.signInWithOtp(email: e, shouldCreateUser: false);
-        _sent = true;
-      });
+    final e = _email.text.trim().toLowerCase();
+    if (!e.contains('@')) throw 'أدخل بريد العمل';
+    await widget.client.auth.signInWithOtp(email: e, shouldCreateUser: false);
+    _sent = true;
+  });
 
   Future<void> _confirm() => _step(() async {
-        if (_pass.text.length < 8) throw 'كلمة المرور 8 أحرف على الأقل';
-        if (_pass.text != _pass2.text) throw 'كلمتا المرور غير متطابقتين';
-        final e = _email.text.trim().toLowerCase();
-        await widget.client.auth.verifyOTP(type: OtpType.email, email: e, token: _code.text.trim());
-        await widget.client.auth.updateUser(UserAttributes(password: _pass.text));
-        await widget.client.auth.signOut();
-        if (mounted) Navigator.pop(context, e);
-      });
+    if (_pass.text.length < 8) throw 'كلمة المرور 8 أحرف على الأقل';
+    if (_pass.text != _pass2.text) throw 'كلمتا المرور غير متطابقتين';
+    final e = _email.text.trim().toLowerCase();
+    await widget.client.auth.verifyOTP(type: OtpType.email, email: e, token: _code.text.trim());
+    await widget.client.auth.updateUser(UserAttributes(password: _pass.text));
+    await widget.client.auth.signOut();
+    if (mounted) Navigator.pop(context, e);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -797,41 +795,53 @@ class _SetPasswordDialogState extends State<SetPasswordDialog> {
       title: const Text('أول دخول / نسيت كلمة المرور'),
       content: SizedBox(
         width: 380,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(
-            controller: _email,
-            enabled: !_sent,
-            keyboardType: TextInputType.emailAddress,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'البريد الإلكتروني للعمل'),
-          ),
-          if (_sent) ...[
-            const SizedBox(height: 8),
-            const Text('أرسلنا رمزاً إلى بريدك. أدخله ثم اختر كلمة المرور.', style: TextStyle(fontSize: 12)),
-            const SizedBox(height: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
+              controller: _email,
+              enabled: !_sent,
+              keyboardType: TextInputType.emailAddress,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'الرمز المرسل إلى البريد'),
+              decoration: const InputDecoration(labelText: 'البريد الإلكتروني للعمل'),
             ),
-            const SizedBox(height: 8),
-            TextField(controller: _pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة')),
-            const SizedBox(height: 8),
-            TextField(controller: _pass2, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
+            if (_sent) ...[
+              const SizedBox(height: 8),
+              const Text('أرسلنا رمزاً إلى بريدك. أدخله ثم اختر كلمة المرور.', style: TextStyle(fontSize: 12)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _code,
+                keyboardType: TextInputType.number,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'الرمز المرسل إلى البريد'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _pass,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _pass2,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور'),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: const TextStyle(color: AppColors.rose, fontWeight: FontWeight.w700),
+              ),
+            ],
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.rose, fontWeight: FontWeight.w700)),
-          ],
-        ]),
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-        FilledButton(
-          onPressed: _busy ? null : (_sent ? _confirm : _send),
-          child: Text(_sent ? 'حفظ كلمة المرور' : 'إرسال الرمز'),
-        ),
+        FilledButton(onPressed: _busy ? null : (_sent ? _confirm : _send), child: Text(_sent ? 'حفظ كلمة المرور' : 'إرسال الرمز')),
       ],
     );
   }

@@ -60,19 +60,23 @@ class EmployeeActions {
         ? const <String, dynamic>{}
         : {
             for (final a in (ref.read(accessoriesProvider).value ?? const <AssetAccessory>[]).where((a) => a.assetId == device.id))
-              a.type: a.isPresent
+              a.type: a.isPresent,
           };
-    ref.read(movementsRepo).save(CustodyMovement(
-          id: newId(),
-          employeeId: e.id,
-          assetId: device?.id,
-          simId: sim?.id,
-          action: action,
-          accessories: acc,
-          missing: missing,
-          byItUserId: by,
-          at: DateTime.now(),
-        ));
+    ref
+        .read(movementsRepo)
+        .save(
+          CustodyMovement(
+            id: newId(),
+            employeeId: e.id,
+            assetId: device?.id,
+            simId: sim?.id,
+            action: action,
+            accessories: acc,
+            missing: missing,
+            byItUserId: by,
+            at: DateTime.now(),
+          ),
+        );
   }
 
   Future<void> delete(Employee e) async {

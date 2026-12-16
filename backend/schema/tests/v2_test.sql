@@ -170,3 +170,31 @@ select set_config('request.jwt.claim.sub','',false);
 \echo '   removing the last active manager (expect ERROR)'
 update it_users set is_active = false where username='mgr';
 select count(*) as managers from it_users u join roles r on r.id=u.role_id where r.code='it_manager' and u.is_active;
+
+\echo '== 24 custody form review'
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+insert into clearance_docs (id, employee_id, doc_type, status, signed_file_key, signed_file_sha256, signed_file_mime)
+  values ('cd000000-0000-0000-0000-000000000024','e0000000-0000-0000-0000-000000000001','handover','uploaded','k24',repeat('b',64),'image/jpeg')
+  returning status, uploaded_by_it_id = (select id from it_users where username='spec') as stamped;
+\echo '   specialist inserts an already approved form (expect ERROR)'
+insert into clearance_docs (employee_id, doc_type, status, signed_file_key, signed_file_sha256, signature_detected, verified_at, approved_at)
+  values ('e0000000-0000-0000-0000-000000000001','handover','approved','k',repeat('c',64),true,now(),now());
+update clearance_docs set status='extracted', extracted_json='{"assets":[]}', signature_detected=true where id='cd000000-0000-0000-0000-000000000024' returning status;
+update clearance_docs set status='verified' where id='cd000000-0000-0000-0000-000000000024' returning status, verified_by_it_id is not null;
+\echo '   specialist approves without custody.approve (expect ERROR)'
+update clearance_docs set status='approved' where id='cd000000-0000-0000-0000-000000000024';
+\echo '   signed file replaced after verification (expect ERROR)'
+update clearance_docs set signed_file_sha256=repeat('d',64) where id='cd000000-0000-0000-0000-000000000024';
+reset role;
+select set_config('request.jwt.claim.sub','',false);
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'grant' from it_users u, permissions p where u.username='spec' and p.action_code='custody.approve';
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+set role authenticated;
+\echo '   same specialist uploaded+verified, now approves alone (expect ERROR)'
+update clearance_docs set status='approved' where id='cd000000-0000-0000-0000-000000000024';
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+update clearance_docs set status='approved' where id='cd000000-0000-0000-0000-000000000024'
+  returning status, approved_by_it_id = (select id from it_users where username='mgr') as by_mgr, applied_at is not null as applied;
+reset role;
+select set_config('request.jwt.claim.sub','',false);

@@ -15,12 +15,12 @@ enum DeviceType {
   final String label;
 
   static DeviceType ofCategory(String c) => switch (c) {
-        'router' || 'mifi' || 'switch' || 'access_point' || 'firewall' || 'server' || 'storage' || 'ups' => network,
-        'laptop' || 'desktop' => computer,
-        'phone' || 'tablet' => mobile,
-        'printer' => printer,
-        _ => other,
-      };
+    'router' || 'mifi' || 'switch' || 'access_point' || 'firewall' || 'server' || 'storage' || 'ups' => network,
+    'laptop' || 'desktop' => computer,
+    'phone' || 'tablet' => mobile,
+    'printer' => printer,
+    _ => other,
+  };
 
   /// Network gear keeps an admin panel password; others keep an OS/login password.
   String get secretKind => this == network ? 'admin_password' : 'os_password';
@@ -60,8 +60,8 @@ class Device implements Entity {
     AssetStatus? status,
     this.notes = '',
   }) : status = assignedEmployeeId != null
-            ? AssetStatus.assigned
-            : (status == null || status == AssetStatus.assigned ? AssetStatus.deployed : status);
+           ? AssetStatus.assigned
+           : (status == null || status == AssetStatus.assigned ? AssetStatus.deployed : status);
 
   @override
   final String id;
@@ -110,42 +110,42 @@ class Device implements Entity {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'asset_tag': code,
-        'category': category,
-        'brand': _blank(brand),
-        'model': model,
-        'serial_imei': _blank(serial),
-        'site_id': OrgData.siteIdOf(branch),
-        'physical_location': _blank(location),
-        'specs_json': {
-          if (_blank(specs) != null) 'text': specs!.trim(),
-          if (_blank(ssid) != null) 'ssid': ssid!.trim(),
-          if (_blank(adminUrl) != null) 'admin_url': adminUrl!.trim(),
-        },
-        'os_type': _blank(osType),
-        'assigned_employee_id': assignedEmployeeId,
-        'status': status.db,
-        'notes': _blank(notes),
-      };
+    'id': id,
+    'asset_tag': code,
+    'category': category,
+    'brand': _blank(brand),
+    'model': model,
+    'serial_imei': _blank(serial),
+    'site_id': OrgData.siteIdOf(branch),
+    'physical_location': _blank(location),
+    'specs_json': {
+      if (_blank(specs) != null) 'text': specs!.trim(),
+      if (_blank(ssid) != null) 'ssid': ssid!.trim(),
+      if (_blank(adminUrl) != null) 'admin_url': adminUrl!.trim(),
+    },
+    'os_type': _blank(osType),
+    'assigned_employee_id': assignedEmployeeId,
+    'status': status.db,
+    'notes': _blank(notes),
+  };
 
   Device copyWith({String? assignedEmployeeId, bool clearEmployee = false, AssetStatus? status}) => Device(
-        id: id,
-        code: code,
-        category: category,
-        brand: brand,
-        model: model,
-        serial: serial,
-        branch: branch,
-        location: location,
-        specs: specs,
-        osType: osType,
-        ssid: ssid,
-        adminUrl: adminUrl,
-        assignedEmployeeId: clearEmployee ? null : (assignedEmployeeId ?? this.assignedEmployeeId),
-        status: status ?? this.status,
-        notes: notes,
-      );
+    id: id,
+    code: code,
+    category: category,
+    brand: brand,
+    model: model,
+    serial: serial,
+    branch: branch,
+    location: location,
+    specs: specs,
+    osType: osType,
+    ssid: ssid,
+    adminUrl: adminUrl,
+    assignedEmployeeId: clearEmployee ? null : (assignedEmployeeId ?? this.assignedEmployeeId),
+    status: status ?? this.status,
+    notes: notes,
+  );
 
   bool matches(String q) {
     final x = q.toLowerCase();
@@ -171,27 +171,27 @@ class AssetAccessory implements Entity {
   String get label => OrgData.label('accessory_type', type);
 
   factory AssetAccessory.fromJson(Map<String, dynamic> j) => AssetAccessory(
-        id: s(j, 'id'),
-        assetId: s(j, 'asset_id'),
-        type: s(j, 'accessory_type', 'other'),
-        isPresent: j['is_present'] != false,
-        notes: s(j, 'condition_notes'),
-      );
+    id: s(j, 'id'),
+    assetId: s(j, 'asset_id'),
+    type: s(j, 'accessory_type', 'other'),
+    isPresent: j['is_present'] != false,
+    notes: s(j, 'condition_notes'),
+  );
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'asset_id': assetId,
-        'accessory_type': type,
-        'is_present': isPresent,
-        'condition_notes': notes.isEmpty ? null : notes,
-      };
+    'id': id,
+    'asset_id': assetId,
+    'accessory_type': type,
+    'is_present': isPresent,
+    'condition_notes': notes.isEmpty ? null : notes,
+  };
 
   /// Accessories normally delivered with each kind of device.
   static List<String> defaultsFor(String category) => switch (category) {
-        'laptop' => const ['charger', 'bag'],
-        'phone' || 'tablet' => const ['charger', 'cover', 'box'],
-        'mifi' => const ['charger'],
-        _ => const [],
-      };
+    'laptop' => const ['charger', 'bag'],
+    'phone' || 'tablet' => const ['charger', 'cover', 'box'],
+    'mifi' => const ['charger'],
+    _ => const [],
+  };
 }

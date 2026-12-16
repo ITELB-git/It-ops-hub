@@ -6,6 +6,5 @@ class Branches {
   static const all = 'ALL';
   static List<String> get codes => OrgSettings.branches.keys.toList();
   static String get first => codes.isEmpty ? 'MAIN' : codes.first;
-  static String label(String code) =>
-      code == all ? 'جميع الفروع' : (OrgSettings.branches[code] ?? code);
+  static String label(String code) => code == all ? 'جميع الفروع' : (OrgSettings.branches[code] ?? code);
 }

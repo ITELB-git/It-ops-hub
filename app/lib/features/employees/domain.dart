@@ -70,19 +70,19 @@ class Employee implements Entity {
   String get dialDigits => (whatsapp.isNotEmpty ? whatsapp : phone).replaceAll(RegExp(r'\D'), '');
 
   factory Employee.fromJson(Map<String, dynamic> j) => Employee(
-        id: s(j, 'id'),
-        code: sn(j, 'emp_code'),
-        name: s(j, 'full_name_ar'),
-        department: OrgData.departmentName(sn(j, 'department_id')),
-        grade: s(j, 'job_title'),
-        branch: OrgData.siteCodeOf(sn(j, 'site_id')),
-        phone: s(j, 'phone'),
-        whatsapp: s(j, 'whatsapp_e164'),
-        email: s(j, 'email'),
-        literacy: Literacy.parse(sn(j, 'tech_literacy')),
-        status: EmploymentStatus.parse(sn(j, 'employment_status')),
-        notes: s(j, 'notes'),
-      );
+    id: s(j, 'id'),
+    code: sn(j, 'emp_code'),
+    name: s(j, 'full_name_ar'),
+    department: OrgData.departmentName(sn(j, 'department_id')),
+    grade: s(j, 'job_title'),
+    branch: OrgData.siteCodeOf(sn(j, 'site_id')),
+    phone: s(j, 'phone'),
+    whatsapp: s(j, 'whatsapp_e164'),
+    email: s(j, 'email'),
+    literacy: Literacy.parse(sn(j, 'tech_literacy')),
+    status: EmploymentStatus.parse(sn(j, 'employment_status')),
+    notes: s(j, 'notes'),
+  );
 
   static String? _n(String v) => v.trim().isEmpty ? null : v.trim();
 
@@ -96,34 +96,34 @@ class Employee implements Entity {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'emp_code': _n(code ?? ''),
-        'full_name_ar': name.trim(),
-        'department_id': OrgData.departmentIdOf(department),
-        'job_title': _n(grade),
-        'site_id': OrgData.siteIdOf(branch),
-        'phone': _n(phone),
-        'whatsapp_e164': e164(whatsapp.isNotEmpty ? whatsapp : phone),
-        'email': _n(email)?.toLowerCase(),
-        'tech_literacy': literacy.db,
-        'employment_status': status.db,
-        'notes': _n(notes),
-      };
+    'id': id,
+    'emp_code': _n(code ?? ''),
+    'full_name_ar': name.trim(),
+    'department_id': OrgData.departmentIdOf(department),
+    'job_title': _n(grade),
+    'site_id': OrgData.siteIdOf(branch),
+    'phone': _n(phone),
+    'whatsapp_e164': e164(whatsapp.isNotEmpty ? whatsapp : phone),
+    'email': _n(email)?.toLowerCase(),
+    'tech_literacy': literacy.db,
+    'employment_status': status.db,
+    'notes': _n(notes),
+  };
 
   Employee copyWith({Literacy? literacy, EmploymentStatus? status}) => Employee(
-        id: id,
-        code: code,
-        name: name,
-        department: department,
-        grade: grade,
-        branch: branch,
-        phone: phone,
-        whatsapp: whatsapp,
-        email: email,
-        literacy: literacy ?? this.literacy,
-        status: status ?? this.status,
-        notes: notes,
-      );
+    id: id,
+    code: code,
+    name: name,
+    department: department,
+    grade: grade,
+    branch: branch,
+    phone: phone,
+    whatsapp: whatsapp,
+    email: email,
+    literacy: literacy ?? this.literacy,
+    status: status ?? this.status,
+    notes: notes,
+  );
 
   bool matches(String q) {
     final x = q.toLowerCase();
@@ -144,8 +144,7 @@ enum ClearanceKind {
   const ClearanceKind(this.db, this.label);
   final String db;
   final String label;
-  static ClearanceKind parse(String? v) =>
-      v == 'clearance' ? clearance : values.firstWhere((e) => e.db == v, orElse: () => handover);
+  static ClearanceKind parse(String? v) => v == 'clearance' ? clearance : values.firstWhere((e) => e.db == v, orElse: () => handover);
 }
 
 enum ClearanceStatus {
@@ -177,6 +176,16 @@ class ClearanceDoc implements Entity {
     this.signedFileSha256,
     this.signedFileMime,
     this.signatureDetected,
+    this.extracted,
+    this.confidence,
+    this.extractionProvider,
+    this.mismatches,
+    this.missingNotes,
+    this.rejectionReason,
+    this.uploadedAt,
+    this.verifiedAt,
+    this.approvedAt,
+    this.rowVersion,
     required this.createdAt,
   });
 
@@ -191,36 +200,109 @@ class ClearanceDoc implements Entity {
   final String? signedFileSha256;
   final String? signedFileMime;
   final bool? signatureDetected;
+  final Map<String, dynamic>? extracted; // what was read from the signed copy
+  final Map<String, dynamic>? confidence; // {overall, low: [paths]}
+  final String? extractionProvider; // anthropic:<model> | manual
+  final List<dynamic>? mismatches; // differences the technician accepted
+  final String? missingNotes;
+  final String? rejectionReason;
+  final DateTime? uploadedAt;
+  final DateTime? verifiedAt;
+  final DateTime? approvedAt;
+  final int? rowVersion;
   final DateTime createdAt;
 
+  bool get hasSignedFile => signedFileKey != null && signedFileSha256 != null;
+  bool get isOpen => status != ClearanceStatus.approved && status != ClearanceStatus.rejected;
+
+  ClearanceDoc copyWith({
+    ClearanceStatus? status,
+    String? signedFileKey,
+    String? signedFileSha256,
+    String? signedFileMime,
+    bool? signatureDetected,
+    Map<String, dynamic>? extracted,
+    Map<String, dynamic>? confidence,
+    String? extractionProvider,
+    List<dynamic>? mismatches,
+    String? missingNotes,
+    String? rejectionReason,
+    DateTime? uploadedAt,
+    DateTime? verifiedAt,
+    DateTime? approvedAt,
+  }) => ClearanceDoc(
+    id: id,
+    number: number,
+    employeeId: employeeId,
+    kind: kind,
+    status: status ?? this.status,
+    expected: expected,
+    signedFileKey: signedFileKey ?? this.signedFileKey,
+    signedFileSha256: signedFileSha256 ?? this.signedFileSha256,
+    signedFileMime: signedFileMime ?? this.signedFileMime,
+    signatureDetected: signatureDetected ?? this.signatureDetected,
+    extracted: extracted ?? this.extracted,
+    confidence: confidence ?? this.confidence,
+    extractionProvider: extractionProvider ?? this.extractionProvider,
+    mismatches: mismatches ?? this.mismatches,
+    missingNotes: missingNotes ?? this.missingNotes,
+    rejectionReason: rejectionReason ?? this.rejectionReason,
+    uploadedAt: uploadedAt ?? this.uploadedAt,
+    verifiedAt: verifiedAt ?? this.verifiedAt,
+    approvedAt: approvedAt ?? this.approvedAt,
+    rowVersion: rowVersion,
+    createdAt: createdAt,
+  );
+
+  static Map<String, dynamic>? _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : null;
+
   factory ClearanceDoc.fromJson(Map<String, dynamic> j) => ClearanceDoc(
-        id: s(j, 'id'),
-        number: sn(j, 'doc_number'),
-        employeeId: s(j, 'employee_id'),
-        kind: ClearanceKind.parse(sn(j, 'doc_type')),
-        status: ClearanceStatus.parse(sn(j, 'status')),
-        expected: Map<String, dynamic>.from((j['expected_json'] ?? const {}) as Map),
-        signedFileKey: sn(j, 'signed_file_key'),
-        signedFileSha256: sn(j, 'signed_file_sha256'),
-        signedFileMime: sn(j, 'signed_file_mime'),
-        signatureDetected: j['signature_detected'] as bool?,
-        createdAt: dt(j, 'created_at') ?? DateTime.now(),
-      );
+    id: s(j, 'id'),
+    number: sn(j, 'doc_number'),
+    employeeId: s(j, 'employee_id'),
+    kind: ClearanceKind.parse(sn(j, 'doc_type')),
+    status: ClearanceStatus.parse(sn(j, 'status')),
+    expected: Map<String, dynamic>.from((j['expected_json'] ?? const {}) as Map),
+    signedFileKey: sn(j, 'signed_file_key'),
+    signedFileSha256: sn(j, 'signed_file_sha256'),
+    signedFileMime: sn(j, 'signed_file_mime'),
+    signatureDetected: j['signature_detected'] as bool?,
+    extracted: _map(j['extracted_json']),
+    confidence: _map(j['field_confidence']),
+    extractionProvider: sn(j, 'extraction_provider'),
+    mismatches: j['mismatches_json'] is List ? List<dynamic>.from(j['mismatches_json'] as List) : null,
+    missingNotes: sn(j, 'missing_items_notes'),
+    rejectionReason: sn(j, 'rejection_reason'),
+    uploadedAt: dt(j, 'uploaded_at'),
+    verifiedAt: dt(j, 'verified_at'),
+    approvedAt: dt(j, 'approved_at'),
+    rowVersion: (j['row_version'] as num?)?.toInt(),
+    createdAt: dt(j, 'created_at') ?? DateTime.now(),
+  );
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        if (number != null) 'doc_number': number,
-        'employee_id': employeeId,
-        'doc_type': kind.db,
-        'status': status.db,
-        'expected_json': expected,
-        'signed_file_key': signedFileKey,
-        'signed_file_sha256': signedFileSha256,
-        'signed_file_mime': signedFileMime,
-        'signature_detected': signatureDetected,
-        'created_at': createdAt.toUtc().toIso8601String(),
-      };
+    'id': id,
+    if (number != null) 'doc_number': number,
+    'employee_id': employeeId,
+    'doc_type': kind.db,
+    'status': status.db,
+    'expected_json': expected,
+    'signed_file_key': signedFileKey,
+    'signed_file_sha256': signedFileSha256,
+    'signed_file_mime': signedFileMime,
+    'signature_detected': signatureDetected,
+    if (extracted != null) 'extracted_json': extracted,
+    if (confidence != null) 'field_confidence': confidence,
+    if (extractionProvider != null) 'extraction_provider': extractionProvider,
+    if (mismatches != null) 'mismatches_json': mismatches,
+    if (missingNotes != null) 'missing_items_notes': missingNotes,
+    if (rejectionReason != null) 'rejection_reason': rejectionReason,
+    if (uploadedAt != null) 'uploaded_at': uploadedAt!.toUtc().toIso8601String(),
+    if (verifiedAt != null) 'verified_at': verifiedAt!.toUtc().toIso8601String(),
+    if (approvedAt != null) 'approved_at': approvedAt!.toUtc().toIso8601String(),
+    'created_at': createdAt.toUtc().toIso8601String(),
+  };
 }
 
 /// One handover / return of an asset or SIM (server `custody_movements`).
@@ -251,36 +333,36 @@ class CustodyMovement implements Entity {
   final DateTime at;
 
   String get actionLabel => switch (action) {
-        'handover' => 'تسليم',
-        'return' => 'استلام (إرجاع)',
-        'transfer' => 'نقل',
-        _ => 'إخلاء طرف',
-      };
+    'handover' => 'تسليم',
+    'return' => 'استلام (إرجاع)',
+    'transfer' => 'نقل',
+    _ => 'إخلاء طرف',
+  };
 
   factory CustodyMovement.fromJson(Map<String, dynamic> j) => CustodyMovement(
-        id: s(j, 'id'),
-        employeeId: s(j, 'employee_id'),
-        assetId: sn(j, 'asset_id'),
-        simId: sn(j, 'sim_id'),
-        docId: sn(j, 'clearance_doc_id'),
-        action: s(j, 'action_type', 'handover'),
-        accessories: Map<String, dynamic>.from((j['accessories_snapshot'] ?? const {}) as Map),
-        missing: s(j, 'missing_items_notes'),
-        byItUserId: sn(j, 'performed_by_it_id'),
-        at: dt(j, 'created_at') ?? DateTime.now(),
-      );
+    id: s(j, 'id'),
+    employeeId: s(j, 'employee_id'),
+    assetId: sn(j, 'asset_id'),
+    simId: sn(j, 'sim_id'),
+    docId: sn(j, 'clearance_doc_id'),
+    action: s(j, 'action_type', 'handover'),
+    accessories: Map<String, dynamic>.from((j['accessories_snapshot'] ?? const {}) as Map),
+    missing: s(j, 'missing_items_notes'),
+    byItUserId: sn(j, 'performed_by_it_id'),
+    at: dt(j, 'created_at') ?? DateTime.now(),
+  );
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'employee_id': employeeId,
-        'asset_id': assetId,
-        'sim_id': simId,
-        'clearance_doc_id': docId,
-        'action_type': action,
-        'accessories_snapshot': accessories,
-        'missing_items_notes': missing.isEmpty ? null : missing,
-        'performed_by_it_id': byItUserId,
-        'created_at': at.toUtc().toIso8601String(),
-      };
+    'id': id,
+    'employee_id': employeeId,
+    'asset_id': assetId,
+    'sim_id': simId,
+    'clearance_doc_id': docId,
+    'action_type': action,
+    'accessories_snapshot': accessories,
+    'missing_items_notes': missing.isEmpty ? null : missing,
+    'performed_by_it_id': byItUserId,
+    'created_at': at.toUtc().toIso8601String(),
+  };
 }

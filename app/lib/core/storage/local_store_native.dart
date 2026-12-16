@@ -37,8 +37,7 @@ class SqliteLocalStore extends LocalStore with ChangeNotifierStore {
   Map<String, dynamic> _decode(Row r) => jsonDecode(r['data'] as String) as Map<String, dynamic>;
 
   @override
-  List<Map<String, dynamic>> all(String table) =>
-      _db.select('SELECT data FROM docs WHERE tbl = ?', [table]).map(_decode).toList();
+  List<Map<String, dynamic>> all(String table) => _db.select('SELECT data FROM docs WHERE tbl = ?', [table]).map(_decode).toList();
 
   @override
   Map<String, dynamic>? get(String table, String id) {
@@ -48,10 +47,12 @@ class SqliteLocalStore extends LocalStore with ChangeNotifierStore {
 
   @override
   void put(String table, Map<String, dynamic> row, {bool dirty = true}) {
-    _db.execute(
-      'INSERT OR REPLACE INTO docs (tbl, id, data, dirty) VALUES (?, ?, ?, ?)',
-      [table, row['id'].toString(), jsonEncode(row), dirty ? 1 : 0],
-    );
+    _db.execute('INSERT OR REPLACE INTO docs (tbl, id, data, dirty) VALUES (?, ?, ?, ?)', [
+      table,
+      row['id'].toString(),
+      jsonEncode(row),
+      dirty ? 1 : 0,
+    ]);
     notify(table);
   }
 

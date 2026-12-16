@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/config/branches.dart';
 import '../../core/di.dart';
@@ -22,38 +23,317 @@ class DevicesPage extends ConsumerStatefulWidget {
 class _DevicesPageState extends ConsumerState<DevicesPage> {
   String _q = '';
   String _type = 'ALL';
+  String _status = 'ALL';
+  bool? _table; // null: table on wide screens, cards on phones
+  int _sortCol = 0;
+  bool _asc = true;
 
   @override
   Widget build(BuildContext context) {
     final branch = ref.watch(branchFilterProvider);
     final user = ref.watch(sessionProvider);
     final all = ref.watch(devicesProvider).value ?? const <Device>[];
-    final list = all
-        .where((d) => inBranch(branch, d.branch) && (_type == 'ALL' || d.type.db == _type) && (_q.isEmpty || d.matches(_q)))
-        .toList()
-      ..sort((a, b) => (a.code ?? a.model).compareTo(b.code ?? b.model));
+    final inScope = all.where((d) => inBranch(branch, d.branch)).toList();
+    final list =
+        inScope
+            .where(
+              (d) =>
+                  (_type == 'ALL' || d.type.db == _type) && (_status == 'ALL' || d.status.db == _status) && (_q.isEmpty || d.matches(_q)),
+            )
+            .toList()
+          ..sort((a, b) => (a.code ?? a.model).compareTo(b.code ?? b.model));
+    final table = _table ?? isWide(context);
 
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      PageHeader(
-        title: 'الأجهزة والشبكات',
-        subtitle: 'السيرفرات والراوترات والحواسيب والهواتف والطابعات مع خزنة كلمات المرور المشفرة',
+    int n(bool Function(Device) f) => inScope.where(f).length;
+    final kpis = [
+      KpiCard(
+        label: 'كل الأجهزة',
+        value: '${inScope.length}',
+        icon: Icons.devices_rounded,
+        color: AppColors.navy2,
+        onTap: () => setState(() => _status = 'ALL'),
+      ),
+      KpiCard(
+        label: 'مسلَّمة لموظفين',
+        value: '${n((d) => d.status == AssetStatus.assigned)}',
+        icon: Icons.person_pin_rounded,
+        color: AppColors.violet,
+        onTap: () => setState(() => _status = AssetStatus.assigned.db),
+      ),
+      KpiCard(
+        label: 'بالمخزن',
+        value: '${n((d) => d.inWarehouse)}',
+        icon: Icons.inventory_2_rounded,
+        color: AppColors.emerald,
+        onTap: () => setState(() => _status = AssetStatus.inStock.db),
+      ),
+      KpiCard(
+        label: 'في الصيانة',
+        value: '${n((d) => d.status == AssetStatus.maintenance)}',
+        icon: Icons.build_circle_rounded,
+        color: AppColors.amber,
+        onTap: () => setState(() => _status = AssetStatus.maintenance.db),
+      ),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        PageHeader(
+          title: 'الأجهزة والشبكات',
+          subtitle: 'السيرفرات والراوترات والحواسيب والهواتف والطابعات مع خزنة كلمات المرور المشفرة',
+          actions: [
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: true, icon: Icon(Icons.table_rows_rounded, size: 18), label: Text('جدول')),
+                ButtonSegment(value: false, icon: Icon(Icons.grid_view_rounded, size: 18), label: Text('بطاقات')),
+              ],
+              selected: {table},
+              onSelectionChanged: (v) => setState(() => _table = v.single),
+            ),
+            if (user?.can(Permission.editAssets) ?? false)
+              FilledButton.icon(onPressed: () => openDeviceForm(context), icon: const Icon(Icons.add), label: const Text('إضافة جهاز')),
+          ],
+        ),
+        LayoutBuilder(
+          builder: (context, c) {
+            final cols = c.maxWidth > 1000 ? 4 : 2;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [for (final k in kpis) SizedBox(width: (c.maxWidth - 12 * (cols - 1)) / cols, child: k)],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            SearchField(hint: 'بحث بالموديل أو السيريال أو الموقع', onChanged: (v) => setState(() => _q = v)),
+            Select<String>(
+              value: _type,
+              items: {'ALL': 'جميع تصنيفات الأجهزة', for (final t in DeviceType.values) t.db: t.label},
+              onChanged: (v) => setState(() => _type = v),
+            ),
+            Select<String>(
+              value: _status,
+              width: 200,
+              items: {'ALL': 'كل الحالات', for (final st in AssetStatus.values) st.db: st.label},
+              onChanged: (v) => setState(() => _status = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (list.isEmpty)
+          const EmptyState('لا توجد أجهزة مطابقة')
+        else if (table)
+          _DevicesTable(
+            list,
+            sortCol: _sortCol,
+            asc: _asc,
+            onSort: (i, asc) => setState(() {
+              _sortCol = i;
+              _asc = asc;
+            }),
+          )
+        else
+          for (final d in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: _DeviceCard(d)),
+      ],
+    );
+  }
+}
+
+Color assetStatusColor(AssetStatus s) => switch (s) {
+  AssetStatus.inStock => AppColors.emerald,
+  AssetStatus.deployed => AppColors.sky,
+  AssetStatus.assigned => AppColors.violet,
+  AssetStatus.maintenance => AppColors.amber,
+  AssetStatus.lostStolen => AppColors.rose,
+  AssetStatus.retired => AppColors.muted,
+};
+
+IconData deviceIcon(DeviceType t) => switch (t) {
+  DeviceType.network => Icons.router_rounded,
+  DeviceType.computer => Icons.laptop_windows_rounded,
+  DeviceType.mobile => Icons.phone_android_rounded,
+  DeviceType.printer => Icons.print_rounded,
+  DeviceType.other => Icons.devices_other_rounded,
+};
+
+/// Sortable table for Windows / wide screens.
+class _DevicesTable extends ConsumerWidget {
+  const _DevicesTable(this.list, {required this.sortCol, required this.asc, required this.onSort});
+  final List<Device> list;
+  final int sortCol;
+  final bool asc;
+  final void Function(int, bool) onSort;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(sessionProvider);
+    final canEdit = user?.can(Permission.editAssets) ?? false;
+    final canDelete = user?.can(Permission.deleteRecords) ?? false;
+    final emps = {for (final e in ref.watch(employeesProvider).value ?? const <Employee>[]) e.id: e.name};
+    String holder(Device d) => d.assignedEmployeeId == null ? '' : (emps[d.assignedEmployeeId] ?? '-');
+    final keys = <Comparable<Object> Function(Device)>[
+      (d) => d.code ?? '',
+      (d) => '${d.brand} ${d.model}',
+      (d) => d.categoryLabel,
+      (d) => d.serial,
+      (d) => Branches.label(d.branch),
+      (d) => d.status.label,
+      (d) => holder(d),
+    ];
+    final rows = [...list]
+      ..sort((a, b) => asc ? keys[sortCol](a).compareTo(keys[sortCol](b)) : keys[sortCol](b).compareTo(keys[sortCol](a)));
+
+    DataColumn col(String t) => DataColumn(label: Text(t), onSort: onSort);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, c) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: c.maxWidth),
+            child: DataTable(
+              sortColumnIndex: sortCol,
+              sortAscending: asc,
+              headingRowHeight: 46,
+              dataRowMinHeight: 54,
+              dataRowMaxHeight: 62,
+              horizontalMargin: 16,
+              columnSpacing: 22,
+              columns: [
+                col('الرمز'),
+                col('الجهاز'),
+                col('التصنيف'),
+                col('السيريال'),
+                col('الفرع / الموقع'),
+                col('الحالة'),
+                col('العهدة'),
+                const DataColumn(label: Text('إجراءات')),
+              ],
+              rows: [
+                for (final d in rows)
+                  DataRow(
+                    cells: [
+                      DataCell(
+                        Text(
+                          d.code ?? '-',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: AppColors.sky.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Icon(deviceIcon(d.type), size: 18, color: AppColors.sky),
+                            ),
+                            const SizedBox(width: 10),
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  [if (d.brand.isNotEmpty) d.brand, d.model].join(' '),
+                                  style: const TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                                if ((d.osType ?? d.adminUrl) != null)
+                                  Text(
+                                    d.osType ?? d.adminUrl!,
+                                    textDirection: TextDirection.ltr,
+                                    style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      DataCell(Text(d.categoryLabel)),
+                      DataCell(Text(d.serial.isEmpty ? '-' : d.serial, textDirection: TextDirection.ltr)),
+                      DataCell(Text([Branches.label(d.branch), if (d.location.isNotEmpty) d.location].join(' • '))),
+                      DataCell(Pill(d.status.label, color: assetStatusColor(d.status))),
+                      DataCell(
+                        holder(d).isEmpty
+                            ? const Text('-', style: TextStyle(color: AppColors.muted))
+                            : InkWell(
+                                onTap: () => context.go('/employees/${d.assignedEmployeeId}'),
+                                child: Text(
+                                  holder(d),
+                                  style: const TextStyle(color: AppColors.sky, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                      ),
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'كلمة المرور',
+                              icon: const Icon(Icons.key_rounded, size: 19),
+                              onPressed: () => _reveal(context, ref, d),
+                            ),
+                            if (canEdit)
+                              IconButton(
+                                tooltip: 'تعديل',
+                                icon: const Icon(Icons.edit_outlined, size: 19),
+                                onPressed: () => openDeviceForm(context, existing: d),
+                              ),
+                            if (canDelete)
+                              IconButton(
+                                tooltip: 'حذف',
+                                icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.rose),
+                                onPressed: () async {
+                                  if (await confirmDelete(context, d.model) && context.mounted) {
+                                    await runAction(context, () => ref.read(deviceActionsProvider).delete(d), success: 'تم حذف الجهاز');
+                                  }
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reveal(BuildContext context, WidgetRef ref, Device d) async {
+    final v = await runAction(context, () => ref.read(deviceActionsProvider).reveal(d));
+    if (!context.mounted || v == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('كلمة مرور ${d.model}'),
+        content: SelectableText(
+          v,
+          textDirection: TextDirection.ltr,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.rose),
+        ),
         actions: [
-          if (user?.can(Permission.editAssets) ?? false)
-            FilledButton.icon(onPressed: () => openDeviceForm(context), icon: const Icon(Icons.add), label: const Text('إضافة جهاز')),
+          TextButton.icon(
+            icon: const Icon(Icons.copy, size: 18),
+            label: const Text('نسخ'),
+            onPressed: () => Clipboard.setData(ClipboardData(text: v)),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
         ],
       ),
-      Wrap(spacing: 12, runSpacing: 12, children: [
-        SearchField(hint: 'بحث بالموديل أو السيريال أو الموقع', onChanged: (v) => setState(() => _q = v)),
-        Select<String>(
-          value: _type,
-          items: {'ALL': 'جميع تصنيفات الأجهزة', for (final t in DeviceType.values) t.db: t.label},
-          onChanged: (v) => setState(() => _type = v),
-        ),
-      ]),
-      const SizedBox(height: 16),
-      if (list.isEmpty) const EmptyState('لا توجد أجهزة مطابقة'),
-      for (final d in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: _DeviceCard(d)),
-    ]);
+    );
   }
 }
 
@@ -67,13 +347,7 @@ class _DeviceCard extends ConsumerStatefulWidget {
 class _DeviceCardState extends ConsumerState<_DeviceCard> {
   String? _revealed;
 
-  IconData get _icon => switch (widget.d.type) {
-        DeviceType.network => Icons.router_outlined,
-        DeviceType.computer => Icons.laptop_windows_outlined,
-        DeviceType.mobile => Icons.phone_android_outlined,
-        DeviceType.printer => Icons.print_outlined,
-        DeviceType.other => Icons.devices_other_outlined,
-      };
+  IconData get _icon => deviceIcon(widget.d.type);
 
   Future<void> _toggleReveal() async {
     if (_revealed != null) return setState(() => _revealed = null);
@@ -98,100 +372,138 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            CircleAvatar(
-              backgroundColor: (net ? AppColors.sky : AppColors.navy).withValues(alpha: 0.12),
-              child: Icon(_icon, color: net ? AppColors.sky : AppColors.navy),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text([if (d.brand.isNotEmpty) d.brand, d.model].join(' '), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
-                Text('${d.code ?? ''}  •  S/N: ${d.serial}', textDirection: TextDirection.ltr,
-                    style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-              ]),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (v) async {
-                if (v == 'edit') openDeviceForm(context, existing: d);
-                if (v == 'delete') {
-                  final ok = await confirmDelete(context, d.model);
-                  if (ok && context.mounted) {
-                    await runAction(context, () => ref.read(deviceActionsProvider).delete(d), success: 'تم حذف الجهاز');
-                  }
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                PopupMenuItem(value: 'delete', child: Text('حذف', style: TextStyle(color: AppColors.rose))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: (net ? AppColors.sky : AppColors.navy).withValues(alpha: 0.12),
+                  child: Icon(_icon, color: net ? AppColors.sky : AppColors.navy),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [if (d.brand.isNotEmpty) d.brand, d.model].join(' '),
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                      ),
+                      Text(
+                        '${d.code ?? ''}  •  S/N: ${d.serial}',
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  onSelected: (v) async {
+                    if (v == 'edit') openDeviceForm(context, existing: d);
+                    if (v == 'delete') {
+                      final ok = await confirmDelete(context, d.model);
+                      if (ok && context.mounted) {
+                        await runAction(context, () => ref.read(deviceActionsProvider).delete(d), success: 'تم حذف الجهاز');
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('حذف', style: TextStyle(color: AppColors.rose)),
+                    ),
+                  ],
+                ),
               ],
             ),
-          ]),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            Pill(d.categoryLabel, color: net ? AppColors.sky : AppColors.navy),
-            Pill(Branches.label(d.branch), color: AppColors.amber, icon: Icons.location_on_outlined),
-            if (d.location.isNotEmpty) Pill(d.location, color: AppColors.muted),
-            Pill(
-              d.assignedEmployeeId != null
-                  ? 'بعهدة: ${ref.watch(employeesProvider).value?.where((e) => e.id == d.assignedEmployeeId).firstOrNull?.name ?? '-'}'
-                  : d.status.label,
-              color: d.inWarehouse ? AppColors.emerald : (d.assignedEmployeeId != null ? AppColors.navy : AppColors.muted),
-              icon: d.inWarehouse ? Icons.inventory_2_outlined : Icons.person_outline,
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Pill(d.categoryLabel, color: net ? AppColors.sky : AppColors.navy),
+                Pill(Branches.label(d.branch), color: AppColors.amber, icon: Icons.location_on_outlined),
+                if (d.location.isNotEmpty) Pill(d.location, color: AppColors.muted),
+                Pill(
+                  d.assignedEmployeeId != null
+                      ? 'بعهدة: ${ref.watch(employeesProvider).value?.where((e) => e.id == d.assignedEmployeeId).firstOrNull?.name ?? '-'}'
+                      : d.status.label,
+                  color: d.inWarehouse ? AppColors.emerald : (d.assignedEmployeeId != null ? AppColors.navy : AppColors.muted),
+                  icon: d.inWarehouse ? Icons.inventory_2_outlined : Icons.person_outline,
+                ),
+              ],
             ),
-          ]),
-          const SizedBox(height: 10),
-          Wrap(spacing: 24, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (net) ...[
-              _kv('لوحة التحكم', d.adminUrl ?? '-', ltr: true),
-              _kv('SSID', d.ssid ?? '-', ltr: true),
-            ] else ...[
-              _kv('النظام', d.osType ?? '-', ltr: true),
-              _kv('المواصفات', d.specs ?? '-'),
-            ],
-            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text(net ? 'باسويرد الإدارة: ' : 'باسويرد الدخول: ',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: _revealed != null ? const Color(0xFFFFF1F2) : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(6),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 24,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (net) ...[
+                  _kv('لوحة التحكم', d.adminUrl ?? '-', ltr: true),
+                  _kv('SSID', d.ssid ?? '-', ltr: true),
+                ] else ...[
+                  _kv('النظام', d.osType ?? '-', ltr: true),
+                  _kv('المواصفات', d.specs ?? '-'),
+                ],
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(net ? 'باسويرد الإدارة: ' : 'باسويرد الدخول: ', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: _revealed != null ? const Color(0xFFFFF1F2) : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        _revealed ?? '* * * * * * * *',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(fontWeight: FontWeight.w800, color: _revealed != null ? AppColors.rose : AppColors.muted),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (_revealed != null)
+                      IconButton(
+                        tooltip: 'نسخ',
+                        icon: const Icon(Icons.copy, size: 18),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: _revealed!));
+                          showToast(context, 'تم النسخ');
+                        },
+                      ),
+                    TextButton.icon(
+                      onPressed: _toggleReveal,
+                      icon: Icon(canReveal ? (_revealed != null ? Icons.visibility_off : Icons.visibility) : Icons.lock, size: 18),
+                      label: Text(canReveal ? (_revealed != null ? 'إخفاء' : 'كشف') : 'محظور'),
+                    ),
+                  ],
                 ),
-                child: Text(_revealed ?? '* * * * * * * *',
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(
-                        
-                        fontWeight: FontWeight.w800,
-                        color: _revealed != null ? AppColors.rose : AppColors.muted)),
-              ),
-              const SizedBox(width: 6),
-              if (_revealed != null)
-                IconButton(
-                  tooltip: 'نسخ',
-                  icon: const Icon(Icons.copy, size: 18),
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: _revealed!));
-                    showToast(context, 'تم النسخ');
-                  },
-                ),
-              TextButton.icon(
-                onPressed: _toggleReveal,
-                icon: Icon(canReveal ? (_revealed != null ? Icons.visibility_off : Icons.visibility) : Icons.lock, size: 18),
-                label: Text(canReveal ? (_revealed != null ? 'إخفاء' : 'كشف') : 'محظور'),
-              ),
-            ]),
-          ]),
-        ]),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _kv(String k, String v, {bool ltr = false}) => Text.rich(TextSpan(children: [
-        TextSpan(text: '$k: ', style: const TextStyle(fontWeight: FontWeight.w700)),
-        TextSpan(text: ltr ? '\u200E$v' : v, style: const TextStyle(color: AppColors.sky)),
-      ]), style: const TextStyle(fontSize: 12));
+  Widget _kv(String k, String v, {bool ltr = false}) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: '$k: ',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        TextSpan(
+          text: ltr ? '\u200E$v' : v,
+          style: const TextStyle(color: AppColors.sky),
+        ),
+      ],
+    ),
+    style: const TextStyle(fontSize: 12),
+  );
 }
 
 Future<bool> confirmDelete(BuildContext context, String what) async =>
@@ -203,9 +515,10 @@ Future<bool> confirmDelete(BuildContext context, String what) async =>
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.rose),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('حذف')),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.rose),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف'),
+          ),
         ],
       ),
     ) ??
@@ -277,80 +590,113 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
     const gap = SizedBox(height: 12);
     return Form(
       key: _form,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Select<String>(
-          label: 'نوع الجهاز',
-          width: null,
-          value: _category,
-          items: {...OrgData.options('asset_category'), if (!OrgData.options('asset_category').containsKey(_category)) _category: _category},
-          onChanged: (v) => setState(() => _category = v),
-        ),
-        gap,
-        TextFormField(controller: _brand, decoration: const InputDecoration(labelText: 'الشركة المصنعة')),
-        gap,
-        TextFormField(
-          controller: _model,
-          decoration: const InputDecoration(labelText: 'الموديل / الاسم *'),
-          validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
-        ),
-        gap,
-        TextFormField(controller: _serial, decoration: const InputDecoration(labelText: 'الرقم التسلسلي / IMEI')),
-        gap,
-        Select<String>(
-          label: 'الفرع',
-          width: null,
-          value: _branch,
-          items: {for (final c in Branches.codes) c: Branches.label(c)},
-          onChanged: (v) => setState(() => _branch = v),
-        ),
-        gap,
-        TextFormField(controller: _location, decoration: const InputDecoration(labelText: 'الموقع (مكتب / غرفة السيرفرات...)')),
-        gap,
-        Select<String?>(
-          label: 'بعهدة الموظف',
-          width: null,
-          value: _employee,
-          items: {null: '— غير مسلَّم لموظف —', for (final e in employees) e.id: e.name},
-          onChanged: (v) => setState(() => _employee = v),
-        ),
-        gap,
-        if (_employee == null) ...[
-          Select<AssetStatus>(
-            label: 'الحالة',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Select<String>(
+            label: 'نوع الجهاز',
             width: null,
-            value: _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
-            items: {for (final s in AssetStatus.values) if (s != AssetStatus.assigned) s: s.label},
-            onChanged: (v) => setState(() => _status = v),
+            value: _category,
+            items: {
+              ...OrgData.options('asset_category'),
+              if (!OrgData.options('asset_category').containsKey(_category)) _category: _category,
+            },
+            onChanged: (v) => setState(() => _category = v),
           ),
           gap,
-        ],
-        if (net) ...[
-          TextFormField(controller: _ssid, decoration: const InputDecoration(labelText: 'اسم الشبكة SSID')),
+          TextFormField(
+            controller: _brand,
+            decoration: const InputDecoration(labelText: 'الشركة المصنعة'),
+          ),
           gap,
-          TextFormField(controller: _url, decoration: const InputDecoration(labelText: 'رابط لوحة التحكم')),
-        ] else ...[
-          TextFormField(controller: _os, decoration: const InputDecoration(labelText: 'نظام التشغيل')),
+          TextFormField(
+            controller: _model,
+            decoration: const InputDecoration(labelText: 'الموديل / الاسم *'),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
+          ),
           gap,
-          TextFormField(controller: _specs, decoration: const InputDecoration(labelText: 'المواصفات')),
-        ],
-        gap,
-        TextFormField(
-          controller: _secret,
-          obscureText: _obscure,
-          decoration: InputDecoration(
-            labelText: widget.existing == null
-                ? (net ? 'باسويرد لوحة الإدارة' : 'باسويرد الدخول')
-                : 'باسويرد جديد (اتركه فارغاً للإبقاء على الحالي)',
-            helperText: 'يُحفظ مشفراً (AES-256) ولا يظهر إلا لمدير تقنية المعلومات',
-            suffixIcon: IconButton(
-              icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-              onPressed: () => setState(() => _obscure = !_obscure),
+          TextFormField(
+            controller: _serial,
+            decoration: const InputDecoration(labelText: 'الرقم التسلسلي / IMEI'),
+          ),
+          gap,
+          Select<String>(
+            label: 'الفرع',
+            width: null,
+            value: _branch,
+            items: {for (final c in Branches.codes) c: Branches.label(c)},
+            onChanged: (v) => setState(() => _branch = v),
+          ),
+          gap,
+          TextFormField(
+            controller: _location,
+            decoration: const InputDecoration(labelText: 'الموقع (مكتب / غرفة السيرفرات...)'),
+          ),
+          gap,
+          Select<String?>(
+            label: 'بعهدة الموظف',
+            width: null,
+            value: _employee,
+            items: {null: '— غير مسلَّم لموظف —', for (final e in employees) e.id: e.name},
+            onChanged: (v) => setState(() => _employee = v),
+          ),
+          gap,
+          if (_employee == null) ...[
+            Select<AssetStatus>(
+              label: 'الحالة',
+              width: null,
+              value: _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
+              items: {
+                for (final s in AssetStatus.values)
+                  if (s != AssetStatus.assigned) s: s.label,
+              },
+              onChanged: (v) => setState(() => _status = v),
+            ),
+            gap,
+          ],
+          if (net) ...[
+            TextFormField(
+              controller: _ssid,
+              decoration: const InputDecoration(labelText: 'اسم الشبكة SSID'),
+            ),
+            gap,
+            TextFormField(
+              controller: _url,
+              decoration: const InputDecoration(labelText: 'رابط لوحة التحكم'),
+            ),
+          ] else ...[
+            TextFormField(
+              controller: _os,
+              decoration: const InputDecoration(labelText: 'نظام التشغيل'),
+            ),
+            gap,
+            TextFormField(
+              controller: _specs,
+              decoration: const InputDecoration(labelText: 'المواصفات'),
+            ),
+          ],
+          gap,
+          TextFormField(
+            controller: _secret,
+            obscureText: _obscure,
+            decoration: InputDecoration(
+              labelText: widget.existing == null
+                  ? (net ? 'باسويرد لوحة الإدارة' : 'باسويرد الدخول')
+                  : 'باسويرد جديد (اتركه فارغاً للإبقاء على الحالي)',
+              helperText: 'يُحفظ مشفراً (AES-256) ولا يظهر إلا لمدير تقنية المعلومات',
+              suffixIcon: IconButton(
+                icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 20),
-        FilledButton(onPressed: _save, child: const Padding(padding: EdgeInsets.all(10), child: Text('حفظ'))),
-      ]),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: _save,
+            child: const Padding(padding: EdgeInsets.all(10), child: Text('حفظ')),
+          ),
+        ],
+      ),
     );
   }
 }

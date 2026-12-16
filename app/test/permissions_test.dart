@@ -19,9 +19,7 @@ void main() {
   test('permission catalogue matches the database seed', () {
     final sql = File('../backend/supabase/migrations/20261217000001_itms_schema.sql').readAsStringSync();
     final seed = sql.substring(sql.indexOf('insert into permissions'), sql.indexOf(') v(a, d);'));
-    final fromSql = {
-      for (final m in RegExp(r"\('([a-z_]+\.[a-z_]+)','([^']+)'\)").allMatches(seed)) m.group(1)!: m.group(2)!,
-    };
+    final fromSql = {for (final m in RegExp(r"\('([a-z_]+\.[a-z_]+)','([^']+)'\)").allMatches(seed)) m.group(1)!: m.group(2)!};
     expect({for (final p in PermissionCatalog.all) p.code: p.label}, fromSql);
     for (final p in PermissionCatalog.all) {
       expect(PermissionCatalog.modules.containsKey(p.module), isTrue, reason: p.code);
@@ -51,8 +49,7 @@ void main() {
     }
 
     Future<void> signInAs(String id) => c.read(sessionProvider.notifier).signIn(id, '1234');
-    Future<TeamMember> member(String id) async =>
-        (await c.read(teamStoreProvider).list()).firstWhere((m) => m.id == id);
+    Future<TeamMember> member(String id) async => (await c.read(teamStoreProvider).list()).firstWhere((m) => m.id == id);
     Future<List<TeamMember>> team() => c.read(teamStoreProvider).list();
 
     setUp(() {
@@ -122,8 +119,10 @@ void main() {
       expect((await member(desk)).overrides, {'assets.write': true});
 
       await signInAs(desk);
-      expect(() => c.read(teamActionsProvider).setOverride(TeamMember(id: spec, name: 'x', role: AppRole.itSpecialist), 'assets.write', false),
-          throwsA(isA<AccessDenied>()));
+      expect(
+        () => c.read(teamActionsProvider).setOverride(TeamMember(id: spec, name: 'x', role: AppRole.itSpecialist), 'assets.write', false),
+        throwsA(isA<AccessDenied>()),
+      );
     });
 
     test('e-mail domains are read from settings', () {

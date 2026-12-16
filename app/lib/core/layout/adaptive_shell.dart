@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/alerts/alerts.dart';
 import '../config/app_config.dart';
 import '../config/branches.dart';
 import '../di.dart';
@@ -11,11 +14,13 @@ import '../widgets/common.dart';
 import 'app_logo.dart';
 
 class Destination {
-  const Destination(this.path, this.label, this.icon, {this.badge, this.requires});
+  const Destination(this.path, this.label, this.icon, {this.badge, this.requires, this.group = 'التشغيل', this.short});
   final String path;
   final String label;
   final IconData icon;
   final int Function(WidgetRef ref)? badge;
+  final String group;
+  final String? short;
 
   /// Hidden from users without this permission.
   final Permission? requires;
@@ -25,50 +30,51 @@ int _count<T>(AsyncValue<List<T>> v, [bool Function(T)? where]) =>
     v.maybeWhen(data: (l) => where == null ? l.length : l.where(where).length, orElse: () => 0);
 
 final destinations = <Destination>[
-  const Destination('/dashboard', 'لوحة القيادة', Icons.space_dashboard_outlined),
-  Destination('/devices', 'الأجهزة والشبكات', Icons.dns_outlined, badge: (r) => _count(r.watch(devicesProvider))),
-  Destination('/employees', 'الموظفون والعهد', Icons.badge_outlined, badge: (r) => _count(r.watch(employeesProvider))),
-  Destination('/sims', 'الشرائح والاتصالات', Icons.sim_card_outlined, badge: (r) => _count(r.watch(simsProvider))),
+  const Destination('/dashboard', 'لوحة القيادة', Icons.space_dashboard_rounded, short: 'الرئيسية'),
+  Destination('/devices', 'الأجهزة والشبكات', Icons.dns_rounded, badge: (r) => _count(r.watch(devicesProvider)), short: 'الأجهزة'),
+  Destination('/employees', 'الموظفون والعهد', Icons.badge_rounded, badge: (r) => _count(r.watch(employeesProvider)), short: 'الموظفون'),
+  const Destination('/custody', 'نماذج العهد الموقعة', Icons.verified_user_rounded),
+  Destination('/sims', 'الشرائح والاتصالات', Icons.sim_card_rounded, badge: (r) => _count(r.watch(simsProvider))),
   Destination(
     '/tickets',
     'بلاغات الدعم الفني',
-    Icons.confirmation_number_outlined,
+    Icons.confirmation_number_rounded,
     badge: (r) => _count(r.watch(ticketsProvider), (t) => t.isOpen),
+    short: 'البلاغات',
   ),
   Destination(
     '/licenses',
     'التراخيص والتجديدات',
-    Icons.verified_outlined,
+    Icons.workspace_premium_rounded,
     badge: (r) => _count(r.watch(licensesProvider), (l) => l.isUrgent),
   ),
-  const Destination('/audit', 'سجل التدقيق', Icons.history_edu_outlined),
-  const Destination('/team', 'فريق IT والصلاحيات', Icons.admin_panel_settings_outlined, requires: Permission.manageUsers),
-  const Destination('/settings', 'الإعدادات', Icons.settings_outlined),
+  const Destination('/reports', 'التقارير والاستيراد', Icons.summarize_rounded, group: 'الإدارة'),
+  const Destination('/audit', 'سجل التدقيق', Icons.history_edu_rounded, group: 'الإدارة'),
+  const Destination('/team', 'فريق IT والصلاحيات', Icons.admin_panel_settings_rounded, requires: Permission.manageUsers, group: 'الإدارة'),
+  const Destination('/settings', 'الإعدادات', Icons.tune_rounded, group: 'الإدارة'),
 ];
 
-/// Sidebar layout on Windows / tablets, drawer + bottom bar on phones.
+Destination destinationFor(String location) => destinations.where((d) => location.startsWith(d.path)).firstOrNull ?? destinations.first;
+
+/// Dark "operations" sidebar on Windows / tablets; drawer + bottom bar on phones.
 class AdaptiveShell extends ConsumerWidget {
   const AdaptiveShell({super.key, required this.location, required this.child});
   final String location;
   final Widget child;
 
-  int get _index {
-    final i = destinations.indexWhere((d) => location.startsWith(d.path));
-    return i < 0 ? 0 : i;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final child = KeyedSubtree(key: ValueKey(ref.watch(orgVersionProvider)), child: this.child);
+    final current = destinationFor(location);
     if (isWide(context)) {
       return Scaffold(
-        body: Column(
+        body: Row(
           children: [
-            const _TopBar(),
+            _Sidebar(current: current),
             Expanded(
-              child: Row(
+              child: Column(
                 children: [
-                  _Sidebar(selected: _index),
+                  _TopBar(current: current, location: location),
                   Expanded(child: child),
                 ],
               ),
@@ -77,21 +83,32 @@ class AdaptiveShell extends ConsumerWidget {
         ),
       );
     }
-    const mobileTabs = [0, 1, 2, 4];
-    final tabIndex = mobileTabs.indexOf(_index);
+    const mobileTabs = ['/dashboard', '/devices', '/employees', '/tickets'];
+    final tabIndex = mobileTabs.indexOf(current.path);
     return Scaffold(
-      appBar: AppBar(title: Text(destinations[_index].label), actions: const [_SyncIndicator(), _BranchMenu(), SizedBox(width: 4)]),
+      appBar: AppBar(
+        flexibleSpace: const DecoratedBox(decoration: BoxDecoration(gradient: AppColors.darkGradient)),
+        title: Text(current.label),
+        actions: const [AlertsBell(light: true), _SyncIndicator(light: true), _BranchMenu(light: true), SizedBox(width: 4)],
+      ),
       drawer: Drawer(
-        child: SafeArea(child: _Sidebar(selected: _index, inDrawer: true)),
+        backgroundColor: AppColors.ink,
+        child: _Sidebar(current: current, inDrawer: true),
       ),
       body: child,
       bottomNavigationBar: NavigationBar(
         selectedIndex: tabIndex < 0 ? 0 : tabIndex,
-        indicatorColor: AppColors.sky.withValues(alpha: 0.18),
-        onDestinationSelected: (i) => context.go(destinations[mobileTabs[i]].path),
+        backgroundColor: Colors.white,
+        indicatorColor: AppColors.sky.withValues(alpha: 0.16),
+        onDestinationSelected: (i) => context.go(mobileTabs[i]),
         destinations: [
-          for (final i in mobileTabs)
-            NavigationDestination(icon: _badged(ref, destinations[i]), label: destinations[i].label.split(' ').first),
+          for (final p in mobileTabs)
+            Builder(
+              builder: (_) {
+                final d = destinations.firstWhere((x) => x.path == p);
+                return NavigationDestination(icon: _badged(ref, d), label: d.short ?? d.label);
+              },
+            ),
         ],
       ),
     );
@@ -104,46 +121,113 @@ class AdaptiveShell extends ConsumerWidget {
 }
 
 class _Sidebar extends ConsumerWidget {
-  const _Sidebar({required this.selected, this.inDrawer = false});
-  final int selected;
+  const _Sidebar({required this.current, this.inDrawer = false});
+  final Destination current;
   final bool inDrawer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider);
+    final visible = destinations.where((d) => d.requires == null || (user?.can(d.requires!) ?? false)).toList();
+    final groups = <String>{for (final d in visible) d.group};
     return Container(
-      width: inDrawer ? null : 250,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: BorderDirectional(end: BorderSide(color: AppColors.border)),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(12),
+      width: inDrawer ? null : 268,
+      decoration: const BoxDecoration(gradient: AppColors.darkGradient),
+      child: Stack(
         children: [
-          if (inDrawer) ...[
-            const Padding(padding: EdgeInsets.all(8), child: AppLogoTitle(dark: true)),
-            if (user != null)
-              ListTile(
-                leading: const Icon(Icons.verified_user_outlined),
-                title: Text(user.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text(user.role.title),
-              ),
-            const Divider(),
-          ],
-          for (var i = 0; i < destinations.length; i++)
-            if (destinations[i].requires == null || (user?.can(destinations[i].requires!) ?? false))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: _NavItem(d: destinations[i], selected: i == selected, inDrawer: inDrawer),
-              ),
-          if (inDrawer) ...[
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.logout, color: AppColors.rose),
-              title: const Text('تسجيل الخروج'),
-              onTap: () => ref.read(sessionProvider.notifier).signOut(),
+          const Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _MeshPainter())),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+                  child: Row(
+                    children: [
+                      const AppLogo(size: 42),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppConfig.appName,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20, letterSpacing: 1),
+                            ),
+                            Text(AppConfig.tagline, style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      for (final g in groups) ...[
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(12, 14, 12, 6),
+                          child: Text(
+                            g,
+                            style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 11, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        for (final d in visible.where((d) => d.group == g))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 3),
+                            child: _NavItem(d: d, selected: d.path == current.path, inDrawer: inDrawer),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (user != null)
+                  Container(
+                    margin: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0x14FFFFFF),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0x1FFFFFFF)),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundColor: AppColors.cyan.withValues(alpha: 0.2),
+                          child: Text(
+                            user.name.characters.first,
+                            style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                user.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
+                              ),
+                              Text(user.role.arabicTitle, style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 11)),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'تسجيل الخروج',
+                          onPressed: () => ref.read(sessionProvider.notifier).signOut(),
+                          icon: const Icon(Icons.logout_rounded, color: Color(0xB3FFFFFF), size: 20),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -159,41 +243,55 @@ class _NavItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final n = d.badge?.call(ref);
-    final fg = selected ? Colors.white : const Color(0xFF475569);
-    return Material(
-      color: selected ? AppColors.navy : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
+    final fg = selected ? Colors.white : const Color(0xB3FFFFFF);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          if (inDrawer) Navigator.pop(context);
-          context.go(d.path);
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          child: Row(
-            children: [
-              Icon(d.icon, size: 20, color: fg),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  d.label,
-                  style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 13),
-                ),
-              ),
-              if (n != null && n > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: selected ? Colors.white24 : AppColors.sky.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+        gradient: selected
+            ? const LinearGradient(
+                colors: [Color(0x5538BDF8), Color(0x1038BDF8)],
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+              )
+            : null,
+        border: Border.all(color: selected ? const Color(0x6638BDF8) : Colors.transparent),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: const Color(0x14FFFFFF),
+          onTap: () {
+            if (inDrawer) Navigator.pop(context);
+            context.go(d.path);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(d.icon, size: 20, color: selected ? AppColors.cyan : fg),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Text(
-                    '$n',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? Colors.white : AppColors.sky),
+                    d.label,
+                    style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, fontSize: 13),
                   ),
                 ),
-            ],
+                if (n != null && n > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: selected ? AppColors.cyan : const Color(0x26FFFFFF),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$n',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? AppColors.ink : Colors.white),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -201,43 +299,67 @@ class _NavItem extends ConsumerWidget {
   }
 }
 
+/// Faint network mesh behind the sidebar (static, cheap).
+class _MeshPainter extends CustomPainter {
+  const _MeshPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rnd = math.Random(7);
+    final pts = [for (var i = 0; i < 26; i++) Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height)];
+    final line = Paint()
+      ..color = const Color(0x1438BDF8)
+      ..strokeWidth = 1;
+    final dot = Paint()..color = const Color(0x3338BDF8);
+    for (var i = 0; i < pts.length; i++) {
+      for (var j = i + 1; j < pts.length; j++) {
+        if ((pts[i] - pts[j]).distance < 140) canvas.drawLine(pts[i], pts[j], line);
+      }
+      canvas.drawCircle(pts[i], 2, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class _TopBar extends ConsumerWidget {
-  const _TopBar();
+  const _TopBar({required this.current, required this.location});
+  final Destination current;
+  final String location;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(sessionProvider);
+    final sub = location != current.path && location.startsWith(current.path);
     return Container(
-      color: AppColors.navy,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE6ECF3))),
+      ),
       child: Row(
         children: [
-          const AppLogoTitle(),
-          const Spacer(),
-          const _SyncIndicator(),
-          const SizedBox(width: 8),
-          const _BranchMenu(),
-          const SizedBox(width: 12),
-          if (user != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
-              child: Row(
-                children: [
-                  const Icon(Icons.shield_outlined, color: Colors.lightBlueAccent, size: 18),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${user.name} · ${user.role.title}',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                  ),
-                ],
-              ),
+          Icon(current.icon, color: AppColors.sky, size: 22),
+          const SizedBox(width: 10),
+          InkWell(
+            onTap: sub ? () => context.go(current.path) : null,
+            child: Text(
+              current.label,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.navy),
             ),
-          IconButton(
-            tooltip: 'تسجيل الخروج',
-            onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-            icon: const Icon(Icons.logout, color: Colors.white70),
           ),
+          if (sub) ...[
+            const Icon(Icons.chevron_left, color: AppColors.muted),
+            const Text(
+              'التفاصيل',
+              style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700),
+            ),
+          ],
+          const Spacer(),
+          const _BranchMenu(),
+          const SizedBox(width: 4),
+          const _SyncIndicator(),
+          const AlertsBell(),
         ],
       ),
     );
@@ -245,13 +367,15 @@ class _TopBar extends ConsumerWidget {
 }
 
 class _BranchMenu extends ConsumerWidget {
-  const _BranchMenu();
+  const _BranchMenu({this.light = false});
+  final bool light;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider);
     final current = ref.watch(branchFilterProvider);
     final locked = user?.branch != null; // branch-scoped users can't switch
+    final fg = light ? Colors.white : AppColors.navy;
     return PopupMenuButton<String>(
       enabled: !locked,
       tooltip: 'تصفية حسب الفرع',
@@ -261,17 +385,21 @@ class _BranchMenu extends ConsumerWidget {
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+          color: light ? Colors.white10 : const Color(0xFFF1F5FA),
+          borderRadius: BorderRadius.circular(12),
+          border: light ? null : Border.all(color: const Color(0xFFE2E8F0)),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.location_on_outlined, size: 18, color: Colors.white),
+            Icon(Icons.location_on_outlined, size: 18, color: light ? Colors.white : AppColors.sky),
             const SizedBox(width: 4),
             Text(
               isWide(context) ? Branches.label(current) : current,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+              style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 12),
             ),
-            if (!locked) const Icon(Icons.arrow_drop_down, color: Colors.white),
+            if (!locked) Icon(Icons.arrow_drop_down, color: fg),
           ],
         ),
       ),
@@ -280,16 +408,17 @@ class _BranchMenu extends ConsumerWidget {
 }
 
 class _SyncIndicator extends ConsumerWidget {
-  const _SyncIndicator();
+  const _SyncIndicator({this.light = false});
+  final bool light;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(syncProvider);
     final (icon, color, tip) = switch (s.phase) {
-      SyncPhase.standalone => (Icons.computer, Colors.white54, 'وضع مستقل — البيانات على هذا الجهاز فقط'),
-      SyncPhase.idle => (Icons.cloud_done_outlined, Colors.greenAccent, 'متزامن مع الخادم ${s.message ?? ''}'),
-      SyncPhase.syncing => (Icons.cloud_sync_outlined, Colors.lightBlueAccent, 'جارٍ المزامنة...'),
-      SyncPhase.error => (Icons.cloud_off_outlined, Colors.orangeAccent, 'تعذر الاتصال بالخادم — يعمل دون اتصال'),
+      SyncPhase.standalone => (Icons.computer_rounded, light ? Colors.white54 : AppColors.muted, 'وضع مستقل: البيانات على هذا الجهاز فقط'),
+      SyncPhase.idle => (Icons.cloud_done_rounded, AppColors.emerald, 'متزامن مع الخادم ${s.message ?? ''}'),
+      SyncPhase.syncing => (Icons.cloud_sync_rounded, AppColors.sky, 'جارٍ المزامنة...'),
+      SyncPhase.error => (Icons.cloud_off_rounded, AppColors.amber, 'تعذر الاتصال بالخادم، يعمل دون اتصال'),
     };
     return IconButton(
       tooltip: tip,
