@@ -10,6 +10,9 @@ enum AppRole {
   final String title;
   final String description;
 
+  /// Short Arabic name, e.g. "مدير تقنية المعلومات".
+  String get arabicTitle => description.split(' — ').first;
+
   static AppRole parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => helpDesk);
 }
 

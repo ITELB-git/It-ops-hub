@@ -5,6 +5,8 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -76,7 +78,9 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      // First run: no users, no data, default settings.
+      // First run: no users, no data, default settings. Freeze the sign-in animations so the frame can settle.
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       OrgSettings.reset();
       final store = SqliteLocalStore.memory();
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
@@ -94,6 +98,47 @@ void main() {
         await tester.pumpAndSettle();
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_empty_${p.substring(1)}.png'));
       }
+    });
+  }
+
+  for (final entry in cases.entries) {
+    testWidgets('screenshots login ${entry.key}', (tester) async {
+      await tester.runAsync(_loadFonts);
+      await initializeDateFormatting('ar');
+      tester.view.physicalSize = entry.value;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      OrgSettings.reset();
+      final store = SqliteLocalStore.memory();
+      await tester.runAsync(() async {
+        final auth = LocalAuthService(store);
+        await auth.createUser(name: 'سارة أحمد', role: AppRole.itManager, pin: '1234');
+        await auth.createUser(name: 'خالد عمر', role: AppRole.itSpecialist, pin: '5678');
+        await auth.createUser(name: 'منى علي', role: AppRole.helpDesk, pin: '2468');
+      });
+      final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+      await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // Pointer over the background: nearby nodes reach toward it.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset(entry.value.width * 0.3, entry.value.height * 0.78));
+      await mouse.moveTo(Offset(entry.value.width * 0.32, entry.value.height * 0.8));
+      await tester.pump(const Duration(milliseconds: 1200));
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_login.png'));
+
+      // Wrong PIN: card shakes and shows the error.
+      await tester.enterText(find.byType(TextField).last, '0000');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining('الرمز'), findsWidgets);
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_login_error.png'));
+      await mouse.removePointer();
+      await tester.pumpWidget(const SizedBox());
     });
   }
 }

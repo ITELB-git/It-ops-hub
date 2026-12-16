@@ -1,4 +1,7 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
@@ -7,9 +10,10 @@ import '../../core/layout/app_logo.dart';
 import '../../core/security/auth_service.dart';
 import '../../core/security/rbac.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/common.dart';
 import '../settings/settings_page.dart' show NewLocalUserForm;
+import 'login_backdrop.dart';
 
+/// Interactive sign-in screen shown when the app opens.
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
   @override
@@ -19,23 +23,78 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _login = TextEditingController();
   final _secret = TextEditingController();
+  final _secretFocus = FocusNode();
   String? _userId;
   bool _busy = false;
+  bool _obscure = true;
+  bool _capsLock = false;
+  String? _error;
+  int _shake = 0;
+
+  static const _features = [
+    'تتبّع الأجهزة والعهد لكل موظف',
+    'بلاغات الموظفين من التطبيق والواتساب',
+    'تنبيهات قبل انتهاء التراخيص والعقود',
+    'كلمات مرور الأجهزة مشفّرة ومحمية',
+    'يعمل بدون إنترنت ويتزامن تلقائيًا',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _login.dispose();
+    _secret.dispose();
+    _secretFocus.dispose();
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent _) {
+    final caps = HardwareKeyboard.instance.lockModesEnabled.contains(KeyboardLockMode.capsLock);
+    if (caps != _capsLock && mounted) setState(() => _capsLock = caps);
+    return false;
+  }
 
   Future<void> _submit() async {
     final auth = ref.read(authServiceProvider);
-    final login = auth.isRemote ? _login.text : _userId;
-    if (login == null || login.isEmpty || _secret.text.isEmpty) return;
-    setState(() => _busy = true);
+    final login = auth.isRemote ? _login.text.trim() : _userId;
+    if (login == null || login.isEmpty || _secret.text.isEmpty) {
+      _fail(auth.isRemote ? 'أدخل البريد الإلكتروني وكلمة المرور' : 'أدخل الرمز السري');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await ref.read(sessionProvider.notifier).signIn(login, _secret.text);
     } on AccessDenied catch (e) {
-      if (mounted) showToast(context, e.message, error: true);
+      _fail(e.message);
     } catch (e) {
-      if (mounted) showToast(context, 'فشل تسجيل الدخول: $e', error: true);
+      _fail('تعذّر تسجيل الدخول، تحقق من البيانات أو الاتصال');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() {
+      _error = message;
+      _shake++;
+    });
+    _secret.clear();
+    _secretFocus.requestFocus();
+  }
+
+  String get _greeting {
+    final h = DateTime.now().hour;
+    return h < 12 ? 'صباح الخير' : 'مساء الخير';
   }
 
   @override
@@ -44,82 +103,431 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final local = auth is LocalAuthService ? auth : null;
     final firstRun = local != null && !local.hasUsers;
     final users = local?.users ?? const [];
-    if (local != null && _userId == null && users.isNotEmpty) _userId = users.first['id'] as String;
+    if (local != null && (_userId == null || !users.any((u) => u['id'] == _userId)) && users.isNotEmpty) {
+      _userId = users.first['id'] as String;
+    }
 
     return Scaffold(
       backgroundColor: AppColors.navy,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(children: [
-              const AppLogo(size: 72),
-              const SizedBox(height: 12),
-              const Text(AppConfig.appName, style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-              const Text(AppConfig.tagline, style: TextStyle(color: Colors.white70)),
-              const SizedBox(height: 24),
-              Card(
+      body: NetworkBackdrop(
+        child: SafeArea(
+          child: LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth >= 920;
+            final card = _card(local, firstRun, users);
+            if (!wide) {
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(children: [
+                      const OrbitingLogo(size: 64, child: AppLogo(size: 64)),
+                      const SizedBox(height: 6),
+                      const EnterFrom(
+                        delay: 150,
+                        child: Text(AppConfig.appName,
+                            style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2)),
+                      ),
+                      const EnterFrom(
+                          delay: 250, child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 13))),
+                      const SizedBox(height: 10),
+                      EnterFrom(
+                        delay: 300,
+                        child: SizedBox(
+                          height: 22,
+                          child: TypewriterText(_features, style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 13)),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      EnterFrom(delay: 400, dy: 40, child: card),
+                      const SizedBox(height: 14),
+                      _status(local != null),
+                    ]),
+                  ),
+                ),
+              );
+            }
+            return Row(children: [
+              Expanded(
+                flex: 6,
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: firstRun
-                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          const Text('الإعداد الأول: إنشاء حساب مدير تقنية المعلومات',
-                              style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
-                          const SizedBox(height: 12),
-                          NewLocalUserForm(forceManager: true, onCreated: () => setState(() {})),
-                        ])
-                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.navy)),
-                          const SizedBox(height: 16),
-                          if (local != null)
-                            Select<String>(
-                              label: 'المستخدم',
-                              width: null,
-                              value: _userId!,
-                              items: {
-                                for (final u in users) u['id'] as String: '${u['name']} — ${AppRole.parse(u['role'] as String?).title}'
-                              },
-                              onChanged: (v) => setState(() => _userId = v),
-                            )
-                          else
-                            TextField(
-                              controller: _login,
-                              keyboardType: TextInputType.emailAddress,
-                              textDirection: TextDirection.ltr,
-                              decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
-                            ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _secret,
-                            obscureText: true,
-                            keyboardType: local != null ? TextInputType.number : TextInputType.visiblePassword,
-                            onSubmitted: (_) => _submit(),
-                            decoration: InputDecoration(labelText: local != null ? 'الرمز السري (PIN)' : 'كلمة المرور'),
-                          ),
-                          const SizedBox(height: 20),
-                          FilledButton(
-                            onPressed: _busy ? null : _submit,
-                            child: Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: _busy
-                                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                  : const Text('دخول'),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            local != null ? 'وضع مستقل: البيانات على هذا الجهاز' : 'متصل بالخادم المركزي',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 11, color: AppColors.muted),
-                          ),
+                  padding: const EdgeInsets.symmetric(horizontal: 64),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const OrbitingLogo(size: 84, child: AppLogo(size: 84)),
+                      const SizedBox(height: 12),
+                      const EnterFrom(
+                        delay: 150,
+                        child: Text(AppConfig.appName,
+                            style: TextStyle(color: Colors.white, fontSize: 56, fontWeight: FontWeight.w800, letterSpacing: 4, height: 1.1)),
+                      ),
+                      const EnterFrom(
+                          delay: 250, child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 20))),
+                      const SizedBox(height: 22),
+                      EnterFrom(
+                        delay: 350,
+                        child: SizedBox(
+                          height: 34,
+                          child: TypewriterText(_features,
+                              style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 20, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      EnterFrom(
+                        delay: 500,
+                        child: Wrap(spacing: 10, runSpacing: 10, children: [
+                          for (final (icon, label) in const [
+                            (Icons.devices_other_rounded, 'الأصول والعهد'),
+                            (Icons.support_agent_rounded, 'البلاغات'),
+                            (Icons.sim_card_rounded, 'الشرائح'),
+                            (Icons.verified_user_rounded, 'التراخيص'),
+                            (Icons.lock_rounded, 'خزنة كلمات المرور'),
+                          ])
+                            _FeatureChip(icon: icon, label: label),
                         ]),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ]),
+              Expanded(
+                flex: 5,
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(32),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 430),
+                      child: Column(children: [
+                        EnterFrom(delay: 300, dy: 40, child: card),
+                        const SizedBox(height: 16),
+                        _status(local != null),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(LocalAuthService? local, bool firstRun, List<Map<String, dynamic>> users) {
+    final body = firstRun
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const _Heading(title: 'مرحبًا بك في ITMS', subtitle: 'الإعداد الأول: أنشئ حساب مدير تقنية المعلومات'),
+            const SizedBox(height: 16),
+            NewLocalUserForm(forceManager: true, onCreated: () => setState(() {})),
+          ])
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _Heading(title: _greeting, subtitle: 'سجّل الدخول للمتابعة'),
+            const SizedBox(height: 18),
+            if (local != null) ...[
+              const Text('اختر حسابك', style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final u in users)
+                  _UserChip(
+                    name: u['name'] as String,
+                    role: AppRole.parse(u['role'] as String?).arabicTitle,
+                    selected: u['id'] == _userId,
+                    onTap: () {
+                      setState(() {
+                        _userId = u['id'] as String;
+                        _error = null;
+                      });
+                      _secretFocus.requestFocus();
+                    },
+                  ),
+              ]),
+            ] else
+              TextField(
+                controller: _login,
+                keyboardType: TextInputType.emailAddress,
+                textDirection: TextDirection.ltr,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.next,
+                onSubmitted: (_) => _secretFocus.requestFocus(),
+                decoration: const InputDecoration(
+                  labelText: 'البريد الإلكتروني للعمل',
+                  hintText: 'name@company.com',
+                  prefixIcon: Icon(Icons.alternate_email_rounded),
+                ),
+              ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _secret,
+              focusNode: _secretFocus,
+              autofocus: local != null,
+              obscureText: _obscure,
+              textDirection: TextDirection.ltr,
+              keyboardType: local != null ? TextInputType.number : TextInputType.visiblePassword,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _submit(),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              decoration: InputDecoration(
+                labelText: local != null ? 'الرمز السري (PIN)' : 'كلمة المرور',
+                prefixIcon: const Icon(Icons.key_rounded),
+                suffixIcon: IconButton(
+                  tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                  icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (_capsLock)
+                  const _Note(icon: Icons.keyboard_capslock_rounded, text: 'زر الأحرف الكبيرة (Caps Lock) مفعّل', color: AppColors.amber),
+                if (_error != null) _Note(icon: Icons.error_outline_rounded, text: _error!, color: AppColors.rose),
+              ]),
+            ),
+            const SizedBox(height: 18),
+            _SignInButton(busy: _busy, onPressed: _submit),
+          ]);
+
+    return Shake(
+      trigger: _shake,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
+              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 40, offset: Offset(0, 18))],
+            ),
+            child: AutofillGroup(child: body),
           ),
         ),
       ),
     );
   }
+
+  Widget _status(bool standalone) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        _PulseDot(color: standalone ? AppColors.amber : AppColors.emerald),
+        const SizedBox(width: 8),
+        Text(
+          standalone ? 'وضع مستقل: البيانات محفوظة على هذا الجهاز' : 'متصل بالخادم المركزي',
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
+      ]);
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, required this.subtitle});
+  final String title, subtitle;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: AppColors.navy)),
+        const SizedBox(height: 2),
+        Text(subtitle, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+      ]);
+}
+
+class _UserChip extends StatefulWidget {
+  const _UserChip({required this.name, required this.role, required this.selected, required this.onTap});
+  final String name, role;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  State<_UserChip> createState() => _UserChipState();
+}
+
+class _UserChipState extends State<_UserChip> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) {
+    final sel = widget.selected;
+    final initial = widget.name.trim().isEmpty ? '?' : widget.name.trim().characters.first;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          decoration: BoxDecoration(
+            color: sel ? const Color(0xFFE0F2FE) : (_hover ? AppColors.surface : Colors.white),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: sel ? AppColors.sky : AppColors.border, width: sel ? 1.6 : 1),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: sel ? AppColors.sky : AppColors.navy, shape: BoxShape.circle),
+              child: Text(initial, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(width: 8),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy, fontSize: 13)),
+              Text(widget.role, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+            ]),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: sel
+                  ? const Padding(
+                      key: ValueKey(1),
+                      padding: EdgeInsetsDirectional.only(start: 6),
+                      child: Icon(Icons.check_circle_rounded, color: AppColors.sky, size: 18))
+                  : const SizedBox(key: ValueKey(0), width: 0),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note({required this.icon, required this.text, required this.color});
+  final IconData icon;
+  final String text;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+          child: Row(children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700))),
+          ]),
+        ),
+      );
+}
+
+class _SignInButton extends StatefulWidget {
+  const _SignInButton({required this.busy, required this.onPressed});
+  final bool busy;
+  final VoidCallback onPressed;
+  @override
+  State<_SignInButton> createState() => _SignInButtonState();
+}
+
+class _SignInButtonState extends State<_SignInButton> {
+  bool _hover = false;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: widget.busy ? SystemMouseCursors.basic : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.busy ? null : widget.onPressed,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            height: 50,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                colors: _hover ? const [AppColors.sky, Color(0xFF0369A1)] : const [AppColors.navy, Color(0xFF16406A)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                    color: (_hover ? AppColors.sky : AppColors.navy).withValues(alpha: _hover ? 0.35 : 0.18),
+                    blurRadius: _hover ? 18 : 12,
+                    offset: const Offset(0, 4)),
+              ],
+            ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: widget.busy
+                  ? const SizedBox(
+                      key: ValueKey('busy'),
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                  : Row(key: const ValueKey('idle'), mainAxisSize: MainAxisSize.min, children: [
+                      const Text('دخول', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                      const SizedBox(width: 8),
+                      AnimatedSlide(
+                        duration: const Duration(milliseconds: 220),
+                        offset: Offset(_hover ? -0.25 : 0, 0),
+                        child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                      ),
+                    ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _FeatureChip extends StatelessWidget {
+  const _FeatureChip({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: const Color(0x5538BDF8)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 18, color: const Color(0xFF7DD3FC)),
+          const SizedBox(width: 8),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
+class _PulseDot extends StatefulWidget {
+  const _PulseDot({required this.color});
+  final Color color;
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!still && !_c.isAnimating) _c.repeat();
+    if (still) _c.stop();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 18,
+        height: 18,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, _) => Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 8 + 10 * _c.value,
+              height: 8 + 10 * _c.value,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color.withValues(alpha: 0.4 * (1 - _c.value))),
+            ),
+            Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
+          ]),
+        ),
+      );
 }
