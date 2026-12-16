@@ -11,7 +11,7 @@ class SimActions {
   Future<void> save(Sim s) async {
     final u = await requirePermission(ref, Permission.editAssets, 'إضافة الشرائح');
     ref.read(simsRepo).save(s);
-    await ref.read(auditServiceProvider).log(u, 'حفظ شريحة', '${s.provider} ${s.number}');
+    await ref.read(auditServiceProvider).log(u, 'حفظ شريحة', '${s.providerLabel} ${s.number}');
   }
 
   Future<void> toggle(Sim s) async {

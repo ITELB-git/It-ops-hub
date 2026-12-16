@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
 import '../../core/di.dart';
+import '../../core/org/org_data.dart';
 import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
@@ -53,7 +54,7 @@ class LicensesPage extends ConsumerWidget {
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Pill(l.organization, color: AppColors.muted),
+                          if (l.organization.isNotEmpty) Pill(l.organization, color: AppColors.muted),
                           const SizedBox(height: 6),
                           Text(l.title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
                         ]),
@@ -110,7 +111,8 @@ class _LicenseForm extends ConsumerStatefulWidget {
 
 class _LicenseFormState extends ConsumerState<_LicenseForm> {
   final _title = TextEditingController();
-  final _org = TextEditingController(text: 'وزارة الاتصالات');
+  final _org = TextEditingController();
+  String _cat = 'software';
   DateTime _expires = DateTime.now().add(const Duration(days: 365));
 
   @override
@@ -118,7 +120,15 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(controller: _title, decoration: const InputDecoration(labelText: 'اسم الترخيص / الاشتراك *')),
       const SizedBox(height: 12),
-      TextField(controller: _org, decoration: const InputDecoration(labelText: 'الجهة')),
+      TextField(controller: _org, decoration: const InputDecoration(labelText: 'الجهة / المورد')),
+      const SizedBox(height: 12),
+      Select<String>(
+        label: 'النوع',
+        width: null,
+        value: _cat,
+        items: OrgData.options('license_category'),
+        onChanged: (v) => setState(() => _cat = v),
+      ),
       const SizedBox(height: 12),
       OutlinedButton.icon(
         onPressed: () async {
@@ -142,6 +152,7 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
             id: newId(),
             title: _title.text.trim(),
             organization: _org.text.trim(),
+            category: _cat,
             startsOn: DateTime(now.year, now.month, now.day),
             expiresOn: DateTime(_expires.year, _expires.month, _expires.day),
           );

@@ -1,10 +1,14 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/di.dart';
 import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
+import '../devices/domain.dart';
+import '../sims/domain.dart';
+import 'custody.dart';
 import 'domain.dart';
 
 class EmployeeActions {
@@ -27,13 +31,48 @@ class EmployeeActions {
     await ref.read(auditServiceProvider).log(u, 'تحديث الثقافة التقنية', '${e.name}: ${l.label}');
   }
 
-  Future<void> updateAccessories(Employee e, Employee updated) async {
+  Future<void> setAccessory(Employee e, AssetAccessory a, bool present) async {
     final u = await requirePermission(ref, Permission.editEmployees, 'تحديث ملحقات العهدة');
-    final status = updated.missingAccessories.isEmpty
-        ? 'مكتملة'
-        : '⚠️ ناقص: ${updated.missingAccessories.join('، ')}';
-    ref.read(employeesRepo).save(updated.copyWith(custodyStatus: e.custodyStatus.contains('🚨') ? e.custodyStatus : status));
-    await ref.read(auditServiceProvider).log(u, 'تحديث ملحقات العهدة', e.name);
+    ref.read(accessoriesRepo).save(AssetAccessory(id: a.id, assetId: a.assetId, type: a.type, isPresent: present, notes: a.notes));
+    await ref.read(auditServiceProvider).log(u, 'تحديث ملحقات العهدة', '${e.name}: ${a.label} ${present ? '✓' : '✗'}');
+  }
+
+  /// Hands an asset or SIM to the employee and records the movement.
+  Future<void> handover(Employee e, {Device? device, Sim? sim}) async {
+    final u = await requirePermission(ref, Permission.editAssets, 'تسليم عهدة');
+    if (device != null) ref.read(devicesRepo).save(device.copyWith(assignedEmployeeId: e.id));
+    if (sim != null) ref.read(simsRepo).save(sim.copyWith(employeeId: e.id, status: SimStatus.active));
+    _movement(e, 'handover', device: device, sim: sim, by: u.id);
+    await ref.read(auditServiceProvider).log(u, 'تسليم عهدة', '${e.name}: ${device?.label ?? '${sim?.providerLabel} ${sim?.number}'}');
+  }
+
+  /// Takes an asset or SIM back to stock and records the movement with the accessories state.
+  Future<void> takeBack(Employee e, {Device? device, Sim? sim, String missing = ''}) async {
+    final u = await requirePermission(ref, Permission.editAssets, 'استلام عهدة');
+    if (device != null) ref.read(devicesRepo).save(device.copyWith(clearEmployee: true, status: AssetStatus.inStock));
+    if (sim != null) ref.read(simsRepo).save(sim.copyWith(clearEmployee: true, status: SimStatus.inactive));
+    _movement(e, 'return', device: device, sim: sim, by: u.id, missing: missing);
+    await ref.read(auditServiceProvider).log(u, 'استلام عهدة', '${e.name}: ${device?.label ?? '${sim?.providerLabel} ${sim?.number}'}');
+  }
+
+  void _movement(Employee e, String action, {Device? device, Sim? sim, required String by, String missing = ''}) {
+    final acc = device == null
+        ? const <String, dynamic>{}
+        : {
+            for (final a in (ref.read(accessoriesProvider).value ?? const <AssetAccessory>[]).where((a) => a.assetId == device.id))
+              a.type: a.isPresent
+          };
+    ref.read(movementsRepo).save(CustodyMovement(
+          id: newId(),
+          employeeId: e.id,
+          assetId: device?.id,
+          simId: sim?.id,
+          action: action,
+          accessories: acc,
+          missing: missing,
+          byItUserId: by,
+          at: DateTime.now(),
+        ));
   }
 
   Future<void> delete(Employee e) async {
@@ -49,32 +88,42 @@ class EmployeeActions {
     return v;
   }
 
-  /// Saves a signed clearance / handover form and returns it.
-  Future<ClearanceReport> recordClearance(Employee e, Uint8List? signaturePng, String kind) async {
+  /// Records a custody form signed on screen. The signature image is stored
+  /// with its SHA-256 so any later change to the file can be detected. The
+  /// form then waits for approval (status "uploaded").
+  Future<ClearanceDoc> recordClearance(Employee e, Uint8List? signaturePng, ClearanceKind kind) async {
     final u = ref.read(sessionProvider);
-    String? path;
     final client = ref.read(supabaseProvider);
     final id = newId();
-    if (signaturePng != null && client != null) {
-      path = '${e.id}/$id.png';
-      try {
-        await client.storage.from('signatures').uploadBinary(path, signaturePng);
-      } catch (_) {
-        path = null; // offline: the PDF still embeds the signature
+    String? key;
+    String? sha;
+    if (signaturePng != null) {
+      sha = crypto.sha256.convert(signaturePng).toString();
+      key = 'clearance_docs/$id/signature.png';
+      if (client != null) {
+        try {
+          await client.storage.from('signed-forms').uploadBinary(key, signaturePng);
+        } catch (_) {
+          // offline: the PDF still embeds the signature; the hash is kept for later upload
+        }
       }
     }
-    final r = ClearanceReport(
+    final custody = ref.read(custodyProvider(e.id));
+    final d = ClearanceDoc(
       id: id,
       employeeId: e.id,
       kind: kind,
-      signaturePath: path,
-      snapshot: e.toJson(),
-      signedBy: u?.name,
+      status: signaturePng == null ? ClearanceStatus.printed : ClearanceStatus.uploaded,
+      expected: {...custody.snapshot(e), 'signed_on_screen': signaturePng != null, 'by': u?.name},
+      signedFileKey: key,
+      signedFileSha256: sha,
+      signedFileMime: signaturePng == null ? null : 'image/png',
+      signatureDetected: signaturePng == null ? null : true,
       createdAt: DateTime.now(),
     );
-    ref.read(clearanceRepo).save(r);
-    await ref.read(auditServiceProvider).log(u, kind == 'clearance' ? 'طباعة تقرير إخلاء طرف' : 'طباعة نموذج استلام عهدة', e.name);
-    return r;
+    ref.read(clearanceRepo).save(d);
+    await ref.read(auditServiceProvider).log(u, 'طباعة ${kind.label}', e.name);
+    return d;
   }
 }
 

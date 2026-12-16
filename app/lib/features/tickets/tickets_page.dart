@@ -28,7 +28,7 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
         .where((t) =>
             inBranch(branch, t.branch) &&
             (_status == 'ALL' || (_status == 'open' ? t.isOpen : t.status.db == _status)) &&
-            (_q.isEmpty || '${t.code} ${t.employeeName} ${t.description} ${t.category}'.contains(_q)))
+            (_q.isEmpty || '${t.code} ${t.employeeName} ${t.description} ${t.categoryLabel}'.contains(_q)))
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final fmt = intl.DateFormat('yyyy/MM/dd HH:mm');
@@ -63,9 +63,9 @@ class _TicketsPageState extends ConsumerState<TicketsPage> {
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
-                  Text(t.code ?? '', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  Text(t.code, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
                   const SizedBox(width: 8),
-                  Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: Pill(t.category, color: AppColors.sky))),
+                  Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: Pill(t.categoryLabel, color: AppColors.sky))),
                   const SizedBox(width: 8),
                   Pill(t.status.label, color: t.status.color),
                 ]),
@@ -108,7 +108,7 @@ class _TicketForm extends ConsumerStatefulWidget {
 
 class _TicketFormState extends ConsumerState<_TicketForm> {
   String? _emp;
-  String _cat = OrgSettings.ticketCategories.first;
+  String _cat = OrgSettings.ticketCategories.keys.first;
   final _desc = TextEditingController();
 
   @override
@@ -129,7 +129,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
         label: 'التصنيف',
         width: null,
         value: _cat,
-        items: {for (final c in OrgSettings.ticketCategories) c: c},
+        items: OrgSettings.ticketCategories,
         onChanged: (v) => setState(() => _cat = v),
       ),
       const SizedBox(height: 12),

@@ -18,6 +18,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:it_ops_hub/app.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
+import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
@@ -48,6 +49,7 @@ void main() {
       addTearDown(tester.view.reset);
       OrgSettings.reset();
       final store = SqliteLocalStore.memory();
+      OrgData.attach(store);
       await tester.runAsync(() async {
         final auth = LocalAuthService(store);
         await auth.createUser(name: 'سارة أحمد', role: AppRole.itManager, pin: '1234');

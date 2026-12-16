@@ -15,17 +15,25 @@
 - **استضافة ذاتية على سيرفر الشركة**: Supabase Self-Hosting عبر Docker (يعمل على Windows Server مع Docker/WSL2 أو على Linux).
 
 ثم:
-1. نفّذ ملف `backend/supabase/migrations/20261216000001_init.sql` في SQL Editor (أو `supabase db push`).
-2. أنشئ مفتاح الخزنة (مرة واحدة، واحتفظ به في مكان آمن):
-   ```sql
-   select vault.create_secret('<مفتاح عشوائي طويل 32 حرفاً أو أكثر>', 'itops_vault_key');
+1. نفّذ ملفَّي `backend/supabase/migrations/` بالترتيب (`supabase db push`، أو الصقهما في SQL Editor).
+2. أنشئ مفتاح الخزنة ونشّر وظائف الخادم (التفاصيل في `docs/API.md`):
+   ```bash
+   supabase secrets set VAULT_KEY_ID=k1 VAULT_KEY_k1=$(openssl rand -base64 32)
+   supabase functions deploy vault
+   supabase functions deploy invite-user
    ```
-3. أنشئ المستخدمين من Authentication → Users، ثم امنح كل مستخدم دوره:
+   احتفظ بنسخة من المفتاح في مكان آمن؛ بدونه لا يمكن قراءة كلمات المرور المخزنة.
+3. حدّد نطاق بريد الجهة وأنشئ أول مدير (مرة واحدة فقط، من SQL Editor):
    ```sql
-   insert into profiles (user_id, full_name, role, branch)
-   values ('<uuid المستخدم>', 'اسم المستخدم', 'it_manager', null);      -- null = كل الفروع
-   -- الأدوار: it_manager | it_specialist | help_desk   والفرع: رمز من جدول branches
+   update org_settings set allowed_email_domains = '{company.com}';
+   insert into it_users (role_id, email, username, full_name)
+   select id, 'manager@company.com', 'manager', 'مدير تقنية المعلومات' from roles where code = 'it_manager';
    ```
+   ثم من Authentication → Users ← Invite user أرسل دعوة لنفس البريد، وبعد قبولها نفّذ:
+   ```sql
+   select link_account_by_email((select id from auth.users where email = 'manager@company.com'), 'manager@company.com');
+   ```
+   بعد ذلك يضيف المدير بقية الموظفين من داخل البرنامج (دعوة ببريد الجهة)، ويحدد صلاحيات كل واحد.
 4. في التطبيق: الإعدادات ← الخادم المركزي ← ضع `Project URL` و`anon/publishable key` ثم أعد تشغيل التطبيق.
    لنقل البيانات الحالية من جهاز إلى الخادم: الإعدادات ← «رفع كل البيانات المحلية إلى الخادم».
 

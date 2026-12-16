@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:it_ops_hub/core/di.dart';
+import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
 import 'package:it_ops_hub/core/security/secret_vault.dart';
@@ -26,17 +27,22 @@ void main() {
     expect(AppRole.helpDesk.can(Permission.workTickets), isTrue);
   });
 
-  test('repository soft-deletes and tracks dirty rows', () {
+  test('repository soft-deletes and tracks changed columns', () {
     final store = SqliteLocalStore.memory();
-    final repo = Repository<Device>(store, 'devices', Device.fromJson);
-    final d = Device(id: newId(), type: DeviceType.printer, model: 'HP M141w', branch: 'KRT');
+    OrgData.attach(store);
+    final repo = Repository<Device>(store, 'assets', Device.fromJson);
+    final d = Device(id: newId(), category: 'printer', model: 'HP M141w', branch: 'MAIN');
     repo.save(d);
     expect(repo.list(), hasLength(1));
-    expect(store.dirtyRows('devices'), hasLength(1));
-    store.markClean('devices', [d.id]);
+    expect(repo.list().single.type, DeviceType.printer);
+    expect(store.dirtyRows('assets'), hasLength(1));
+    expect(store.get('assets', d.id)!['site_id'], OrgData.siteIdOf('MAIN'));
+    store.put('assets', {...store.get('assets', d.id)!, '_changed': <String>[], 'row_version': 1}, dirty: false);
     repo.delete(d.id);
     expect(repo.list(), isEmpty);
-    expect(store.dirtyRows('devices').single['deleted'], isTrue);
+    final row = store.dirtyRows('assets').single;
+    expect(row['deleted_at'], isNotNull);
+    expect(row['_changed'], ['deleted_at']);
   });
 
   test('local vault encrypts at rest and decrypts', () async {
@@ -71,10 +77,11 @@ void main() {
     await auth.createUser(name: 'Desk', role: AppRole.helpDesk, pin: '1111');
     final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
     await c.read(sessionProvider.notifier).signIn(auth.users.single['id'] as String, '1111');
-    final d = Device(id: newId(), type: DeviceType.network, model: 'FortiGate', branch: 'KRT');
-    store.put('devices', d.toJson());
+    OrgData.attach(store);
+    final d = Device(id: newId(), category: 'firewall', model: 'FortiGate', branch: 'MAIN');
+    store.put('assets', d.toJson());
     await expectLater(c.read(deviceActionsProvider).reveal(d), throwsA(isA<AccessDenied>()));
-    expect(store.all('audit_logs').any((r) => r['action'] == 'محاولة مرفوضة'), isTrue);
+    expect(store.all('_audit').any((r) => r['action'] == 'محاولة مرفوضة'), isTrue);
   });
 
   test('sample data has no passwords or real contacts', () {

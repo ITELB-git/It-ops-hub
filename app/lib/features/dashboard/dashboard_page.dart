@@ -24,15 +24,15 @@ class DashboardPage extends ConsumerWidget {
     final licenses = [...(ref.watch(licensesProvider).value ?? const <License>[])]
       ..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
 
-    final assigned = devices.where((d) => !d.inWarehouse).length;
-    final warehouse = devices.length - assigned;
+    final assigned = devices.where((d) => d.assignedEmployeeId != null).length;
+    final warehouse = devices.where((d) => d.inWarehouse).length;
     final activeSims = sims.where((s) => s.status == SimStatus.active).length;
     final open = tickets.where((t) => t.isOpen).length;
 
     final byCat = <String, int>{};
     final byEmp = <String, int>{};
     for (final t in tickets) {
-      byCat[t.category] = (byCat[t.category] ?? 0) + 1;
+      byCat[t.categoryLabel] = (byCat[t.categoryLabel] ?? 0) + 1;
       byEmp[t.employeeName] = (byEmp[t.employeeName] ?? 0) + 1;
     }
     MapEntry<String, int>? top(Map<String, int> m) =>
@@ -192,14 +192,14 @@ class _AssetsChart extends StatelessWidget {
     final groups = <BarChartGroupData>[];
     for (var i = 0; i < types.length; i++) {
       final ofType = devices.where((d) => d.type == types[i]);
-      final a = ofType.where((d) => !d.inWarehouse).length.toDouble();
+      final a = ofType.where((d) => d.assignedEmployeeId != null).length.toDouble();
       final w = ofType.where((d) => d.inWarehouse).length.toDouble();
       groups.add(BarChartGroupData(x: i, barsSpace: 4, barRods: [
         BarChartRodData(toY: a, color: AppColors.navy, width: 16, borderRadius: BorderRadius.circular(4)),
         BarChartRodData(toY: w, color: AppColors.sky, width: 16, borderRadius: BorderRadius.circular(4)),
       ]));
     }
-    const short = ['شبكات', 'حواسيب', 'هواتف', 'طابعات'];
+    const short = ['شبكات', 'حواسيب', 'هواتف', 'طابعات', 'أخرى'];
     return Column(children: [
       Expanded(
         child: BarChart(BarChartData(

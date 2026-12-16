@@ -101,7 +101,6 @@ insert into clearance_docs (employee_id, doc_type) values ('e0000000-0000-0000-0
 update clearance_docs set status='approved', signed_file_key='k', signed_file_sha256=repeat('a',64);
 update clearance_docs set status='uploaded', signed_file_key='k', signed_file_sha256=repeat('a',64);
 update clearance_docs set status='approved', signature_detected=true, verified_at=now(), approved_at=now() returning status;
-update clearance_docs set notes='x';
 update clearance_docs set missing_items_notes='x';
 \echo '== 19 licence computed status'
 insert into licenses_contracts (title, category, expiry_date) values ('L1','software', current_date+10),('L2','software', current_date-1);
@@ -125,3 +124,21 @@ select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222'
 select has_perm('sims.write','a0000000-0000-0000-0000-00000000000a') as spec_sims_write, has_perm('assets.write','a0000000-0000-0000-0000-00000000000a') as spec_assets_write;
 reset role;
 select action from audit_logs where action like 'USER_PERMISSION%';
+
+\echo '== 22 sync_push: insert, update, conflict, soft delete, forbidden, server numbers kept'
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+select jsonb_path_query(sync_push('sites', '[{"id":"c0000000-0000-0000-0000-00000000000c","code":"C","name_ar":"فرع ج"}]'), '$[*].status');
+select jsonb_path_query(sync_push('sites', '[{"id":"c0000000-0000-0000-0000-00000000000c","name_ar":"فرع ج ٢","row_version":1}]'), '$[*] ? (@.status=="ok").row.row_version');
+select jsonb_path_query(sync_push('sites', '[{"id":"c0000000-0000-0000-0000-00000000000c","name_ar":"قديم","row_version":1}]'), '$[*].status');
+select jsonb_path_query(sync_push('tickets', '[{"id":"d0000000-0000-0000-0000-00000000000d","category":"printer","employee_id":"e0000000-0000-0000-0000-000000000001","site_id":"a0000000-0000-0000-0000-00000000000a"}]'), '$[*].row.ticket_number');
+select jsonb_path_query(sync_push('tickets', '[{"id":"d0000000-0000-0000-0000-00000000000d","ticket_number":null,"status":"in_progress","row_version":1}]'), '$[*].row ? (@.ticket_number > 0).status');
+select jsonb_path_query(sync_push('sites', '[{"id":"c0000000-0000-0000-0000-00000000000c","deleted_at":"2026-12-17T00:00:00Z","row_version":2}]'), '$[*].row.deleted_at != null');
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+\echo '   help desk (granted assets.write in 21) adds an asset (ok), cannot delete it (error), adds a ticket (ok):'
+select jsonb_path_query(sync_push('assets', '[{"id":"a1000000-0000-0000-0000-000000000001","category":"laptop","site_id":"a0000000-0000-0000-0000-00000000000a"}]'), '$[*].status');
+select jsonb_path_query(sync_push('assets', '[{"id":"a1000000-0000-0000-0000-000000000001","deleted_at":"2026-12-17T00:00:00Z","row_version":1}]'), '$[*].status');
+select jsonb_path_query(sync_push('tickets', '[{"id":"d0000000-0000-0000-0000-00000000000e","category":"network","site_id":"a0000000-0000-0000-0000-00000000000a","employee_id":"e0000000-0000-0000-0000-000000000001"}]'), '$[*].status');
+select sync_push('vault_secrets', '[]');
+select my_profile()->>'role', jsonb_array_length(my_profile()->'permissions') > 0;
+reset role;

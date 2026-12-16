@@ -273,7 +273,7 @@ create table assets (
   physical_location    text,
   assigned_employee_id uuid references employees(id) on delete set null,
   status               text not null default 'in_stock'
-                       check (status in ('procured','in_stock','assigned','maintenance','lost_stolen','retired','disposed')),
+                       check (status in ('procured','in_stock','deployed','assigned','maintenance','lost_stolen','retired','disposed')),
   condition_grade      text not null default 'good'
                        check (condition_grade in ('new','good','fair','damaged')),
   notes                text,
@@ -769,6 +769,23 @@ begin
 end $$;
 create trigger trg_ticket_defaults before insert on tickets
   for each row execute function fn_ticket_defaults();
+
+-- Offline clients may send NULL for numbers the server assigned: keep them.
+create or replace function fn_keep_server_numbers() returns trigger
+language plpgsql as $$
+begin
+  if tg_table_name = 'tickets' then
+    new.ticket_number := coalesce(new.ticket_number, old.ticket_number);
+    new.sla_due_at := coalesce(new.sla_due_at, old.sla_due_at);
+    new.sla_policy_id := coalesce(new.sla_policy_id, old.sla_policy_id);
+  elsif tg_table_name = 'clearance_docs' then
+    new.doc_number := coalesce(new.doc_number, old.doc_number);
+  end if;
+  new.created_at := old.created_at;
+  return new;
+end $$;
+create trigger trg_ticket_keep    before update on tickets        for each row execute function fn_keep_server_numbers();
+create trigger trg_clearance_keep before update on clearance_docs for each row execute function fn_keep_server_numbers();
 
 create table ticket_comments (
   id                 uuid primary key default gen_random_uuid(),
@@ -1490,7 +1507,4 @@ insert into lookups (list_code, code, label_ar, label_en, sort_order) values
   ('incident_category','other','أخرى','Other',99),
   ('sim_provider','other','أخرى','Other',99);   -- the organization adds its own operators
 
--- Supabase Storage buckets (private). Comment out on plain PostgreSQL.
--- insert into storage.buckets (id, name, public) values
---   ('signed-forms','signed-forms',false), ('attachments','attachments',false), ('imports','imports',false)
--- on conflict do nothing;
+-- Storage buckets, grants and the client API are in the next migration.

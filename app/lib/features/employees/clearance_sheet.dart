@@ -13,6 +13,7 @@ import '../../core/config/org_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'application.dart';
+import 'custody.dart';
 import 'domain.dart';
 
 /// Collects the employee's signature then prints / shares an A4 PDF form.
@@ -29,7 +30,7 @@ class _ClearanceForm extends ConsumerStatefulWidget {
 
 class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
   final _sig = SignatureController(penStrokeWidth: 2.5, penColor: AppColors.navy, exportBackgroundColor: Colors.white);
-  String _kind = 'clearance';
+  ClearanceKind _kind = ClearanceKind.clearance;
   bool _busy = false;
 
   @override
@@ -44,9 +45,9 @@ class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
       final png = _sig.isNotEmpty ? await _sig.toPngBytes() : null;
       final actions = ref.read(employeeActionsProvider);
       if (!mounted) return;
-      await runAction(context, () => actions.recordClearance(widget.e, png, _kind));
-      final bytes = await buildClearancePdf(widget.e, _kind, png);
-      final name = '${_kind == 'clearance' ? 'اخلاء_طرف' : 'استلام_عهدة'}_${widget.e.name}.pdf';
+      final doc = await runAction(context, () => actions.recordClearance(widget.e, png, _kind));
+      final bytes = await buildClearancePdf(widget.e, ref.read(custodyProvider(widget.e.id)), _kind, png, docNumber: doc?.number);
+      final name = '${_kind.label.replaceAll(' ', '_')}_${widget.e.name}.pdf';
       if (share) {
         await Printing.sharePdf(bytes: bytes, filename: name);
       } else {
@@ -59,21 +60,25 @@ class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
 
   @override
   Widget build(BuildContext context) {
-    final e = widget.e;
+    final c = ref.watch(custodyProvider(widget.e.id));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SegmentedButton<String>(
+      SegmentedButton<ClearanceKind>(
         segments: const [
-          ButtonSegment(value: 'handover', label: Text('استلام عهدة'), icon: Icon(Icons.call_received)),
-          ButtonSegment(value: 'clearance', label: Text('إخلاء طرف'), icon: Icon(Icons.assignment_turned_in_outlined)),
+          ButtonSegment(value: ClearanceKind.handover, label: Text('استلام عهدة'), icon: Icon(Icons.call_received)),
+          ButtonSegment(value: ClearanceKind.clearance, label: Text('إخلاء طرف'), icon: Icon(Icons.assignment_turned_in_outlined)),
         ],
         selected: {_kind},
         onSelectionChanged: (s) => setState(() => _kind = s.first),
       ),
       const SizedBox(height: 12),
-      Text('الجهاز: ${e.primaryDevice}\nالهاتف: ${e.phoneInfo}\nالشريحة: ${e.simInfo}', style: const TextStyle(fontSize: 13)),
-      if (e.missingAccessories.isNotEmpty) ...[
+      Text(
+          c.isEmpty
+              ? 'لا توجد عهدة مسجلة بعهدة الموظف'
+              : 'الأجهزة: ${c.describe(c.devices)}${c.sims.isEmpty ? '' : '\nالشرائح: ${c.simsText}'}',
+          style: const TextStyle(fontSize: 13)),
+      if (c.missing.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Pill('نواقص: ${e.missingAccessories.join('، ')}', color: AppColors.rose),
+        Pill('نواقص: ${c.missing.map((a) => a.label).join('، ')}', color: AppColors.rose),
       ],
       const SizedBox(height: 12),
       const Text('توقيع الموظف:', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -109,12 +114,12 @@ class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
   }
 }
 
-Future<Uint8List> buildClearancePdf(Employee e, String kind, Uint8List? signature) async {
+Future<Uint8List> buildClearancePdf(Employee e, Custody c, ClearanceKind kind, Uint8List? signature, {String? docNumber}) async {
   final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-400.ttf'));
   final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-700.ttf'));
   final theme = pw.ThemeData.withFont(base: regular, bold: bold);
   final navy = PdfColor.fromInt(0xFF0F2942);
-  final title = kind == 'clearance' ? 'نموذج إخلاء طرف وتسليم عهدة تقنية المعلومات' : 'نموذج استلام عهدة تقنية المعلومات';
+  final title = kind == ClearanceKind.clearance ? 'نموذج إخلاء طرف وتسليم عهدة تقنية المعلومات' : 'نموذج ${kind.label} — تقنية المعلومات';
   final date = intl.DateFormat('yyyy/MM/dd – HH:mm').format(DateTime.now());
 
   pw.Widget row(String k, String v) => pw.Container(
@@ -155,30 +160,26 @@ Future<Uint8List> buildClearancePdf(Employee e, String kind, Uint8List? signatur
       pw.SizedBox(height: 14),
       pw.Center(child: pw.Text(title, style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: navy))),
       pw.SizedBox(height: 14),
+      if (docNumber != null) row('رقم النموذج', docNumber),
       row('اسم الموظف', e.name),
       row('الرقم الوظيفي', e.code ?? ''),
-      row('القسم / الوظيفة', '${e.department} — ${e.grade}'),
+      row('القسم / الوظيفة', [e.department, e.grade].where((x) => x.isNotEmpty).join(' — ')),
       row('الفرع', e.branch),
-      row('الجهاز الرئيسي', e.primaryDevice),
-      row('نظام التشغيل', e.osType),
-      row('الهاتف المسلَّم', e.phoneInfo),
-      row('الشريحة', e.simInfo),
-      row('الواي فاي / ماي فاي', e.mifiInfo),
-      row('الحسابات الرقمية', e.accounts),
-      pw.SizedBox(height: 12),
-      pw.Text('الملحقات:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-      pw.SizedBox(height: 6),
-      pw.Wrap(spacing: 8, runSpacing: 6, children: [
-        check('الشاحن', e.accCharger),
-        check('شنطة اللابتوب', e.accBag),
-        check('كفر الهاتف', e.accCover),
-        check('كرتونة الهاتف', e.accBox),
-      ]),
+      for (final d in c.devices) row(d.categoryLabel, [d.brand, d.model, if (d.serial.isNotEmpty) 'S/N ${d.serial}', d.osType ?? ''].where((x) => x.isNotEmpty).join(' ')),
+      for (final s in c.sims) row('شريحة ${s.providerLabel}', '${s.number} ${s.package}'),
+      if (c.isEmpty) row('العهدة', 'لا توجد'),
+      row('الحسابات الرقمية', e.notes),
+      if (c.accessories.isNotEmpty) ...[
+        pw.SizedBox(height: 12),
+        pw.Text('الملحقات:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 6),
+        pw.Wrap(spacing: 8, runSpacing: 6, children: [for (final a in c.accessories) check(a.label, a.isPresent)]),
+      ],
       pw.SizedBox(height: 10),
-      row('حالة العهدة', e.custodyStatus),
+      row('حالة العهدة', c.statusText),
       pw.SizedBox(height: 14),
       pw.Text(
-        kind == 'clearance'
+        kind == ClearanceKind.clearance
             ? 'أقر أنا الموظف المذكور أعلاه بأنني قمت بتسليم العهدة الموضحة أعلاه إلى قسم تقنية المعلومات، وأن النواقص المذكورة (إن وجدت) تحت مسؤوليتي.'
             : 'أقر أنا الموظف المذكور أعلاه بأنني استلمت العهدة الموضحة أعلاه بحالة سليمة، وألتزم بالمحافظة عليها وإعادتها عند الطلب.',
         style: const pw.TextStyle(fontSize: 10),

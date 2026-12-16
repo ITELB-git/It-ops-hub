@@ -17,6 +17,7 @@ import 'security/secret_vault.dart';
 import 'storage/local_store.dart';
 import 'storage/repository.dart';
 import 'sync/audit_service.dart';
+import 'sync/sync_api.dart';
 import 'sync/sync_service.dart';
 
 // ---------------------------------------------------------------------------
@@ -94,13 +95,16 @@ final orgVersionProvider = NotifierProvider<OrgVersion, int>(OrgVersion.new);
 // ---------------------------------------------------------------------------
 // Repositories & live lists
 // ---------------------------------------------------------------------------
-final devicesRepo = Provider((ref) => Repository<Device>(ref.watch(storeProvider), 'devices', Device.fromJson));
+final devicesRepo = Provider((ref) => Repository<Device>(ref.watch(storeProvider), 'assets', Device.fromJson));
+final accessoriesRepo =
+    Provider((ref) => Repository<AssetAccessory>(ref.watch(storeProvider), 'asset_accessories', AssetAccessory.fromJson));
 final employeesRepo = Provider((ref) => Repository<Employee>(ref.watch(storeProvider), 'employees', Employee.fromJson));
-final simsRepo = Provider((ref) => Repository<Sim>(ref.watch(storeProvider), 'sims', Sim.fromJson));
+final simsRepo = Provider((ref) => Repository<Sim>(ref.watch(storeProvider), 'sim_cards', Sim.fromJson));
 final ticketsRepo = Provider((ref) => Repository<Ticket>(ref.watch(storeProvider), 'tickets', Ticket.fromJson));
-final licensesRepo = Provider((ref) => Repository<License>(ref.watch(storeProvider), 'licenses', License.fromJson));
-final clearanceRepo =
-    Provider((ref) => Repository<ClearanceReport>(ref.watch(storeProvider), 'clearance_reports', ClearanceReport.fromJson));
+final licensesRepo = Provider((ref) => Repository<License>(ref.watch(storeProvider), 'licenses_contracts', License.fromJson));
+final clearanceRepo = Provider((ref) => Repository<ClearanceDoc>(ref.watch(storeProvider), 'clearance_docs', ClearanceDoc.fromJson));
+final movementsRepo =
+    Provider((ref) => Repository<CustodyMovement>(ref.watch(storeProvider), 'custody_movements', CustodyMovement.fromJson));
 final auditRepo = Provider((ref) => Repository<AuditEntry>(ref.watch(storeProvider), AuditService.table, AuditEntry.fromJson));
 
 final devicesProvider = StreamProvider((ref) => ref.watch(devicesRepo).watch());
@@ -145,8 +149,11 @@ class SyncController extends Notifier<SyncState> {
     if (c == null || state.phase == SyncPhase.syncing) return;
     state = SyncState(SyncPhase.syncing, lastSync: state.lastSync);
     try {
-      final r = await SyncService(ref.read(storeProvider), c).run();
-      state = SyncState(SyncPhase.idle, message: '↑${r.pushed} ↓${r.pulled}', lastSync: DateTime.now());
+      final r = await SyncService(ref.read(storeProvider), SupabaseSyncApi(c)).run();
+      ref.read(orgVersionProvider.notifier).bump();
+      state = SyncState(r.errors.isEmpty ? SyncPhase.idle : SyncPhase.error,
+          message: r.errors.isEmpty ? '↑${r.pushed} ↓${r.pulled}' : 'تعذر رفع ${r.errors.length} سجل: ${r.errors.first}',
+          lastSync: DateTime.now());
     } catch (e) {
       state = SyncState(SyncPhase.error, message: e.toString(), lastSync: state.lastSync);
     }

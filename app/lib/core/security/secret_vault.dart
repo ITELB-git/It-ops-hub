@@ -10,8 +10,8 @@ import '../storage/local_store.dart';
 ///
 /// Secrets are never stored in the synced tables. Locally they are encrypted
 /// with AES-256-GCM using a key kept in the OS key store (Windows DPAPI /
-/// Android Keystore / iOS Keychain). On the server they are encrypted with
-/// pgcrypto and only `reveal_secret()` can decrypt them, for IT Managers.
+/// Android Keystore / iOS Keychain). On the server they are encrypted by the
+/// `vault` Edge Function and only users allowed `vault.reveal` can read them.
 abstract class SecretVault {
   Future<void> put(String ownerTable, String ownerId, String kind, String value);
   Future<String?> reveal(String ownerTable, String ownerId, String kind);
@@ -65,21 +65,50 @@ class LocalSecretVault implements SecretVault {
       _store.get(_table, _id(ownerTable, ownerId, kind)) != null;
 }
 
+/// Server vault: values are encrypted / decrypted by the `vault` Edge
+/// Function; the key never leaves the server and every reveal is authorized
+/// and audited there.
 class RemoteSecretVault implements SecretVault {
   RemoteSecretVault(this._client);
   final SupabaseClient _client;
 
-  @override
-  Future<void> put(String ownerTable, String ownerId, String kind, String value) => _client.rpc('set_secret',
-      params: {'p_owner_table': ownerTable, 'p_owner_id': ownerId, 'p_kind': kind, 'p_value': value});
+  static String targetType(String ownerTable) => switch (ownerTable) {
+        'devices' || 'assets' => 'asset',
+        'employees' => 'employee',
+        'network_devices' => 'network_device',
+        'servers' => 'server',
+        _ => 'general',
+      };
 
   @override
-  Future<String?> reveal(String ownerTable, String ownerId, String kind) async => await _client.rpc('reveal_secret',
-      params: {'p_owner_table': ownerTable, 'p_owner_id': ownerId, 'p_kind': kind}) as String?;
+  Future<void> put(String ownerTable, String ownerId, String kind, String value) async {
+    final r = await _client.functions.invoke('vault', body: {
+      'action': 'put',
+      'target_type': targetType(ownerTable),
+      'target_id': ownerId,
+      'label': kind,
+      'value': value,
+    });
+    if (r.status != 200) throw Exception('vault: ${r.data}');
+  }
+
+  @override
+  Future<String?> reveal(String ownerTable, String ownerId, String kind) async {
+    final r = await _client.functions.invoke('vault',
+        body: {'action': 'reveal', 'target_type': targetType(ownerTable), 'target_id': ownerId, 'label': kind});
+    if (r.status != 200) throw Exception('vault: ${r.data}');
+    return (r.data as Map)['value'] as String?;
+  }
 
   @override
   Future<bool> has(String ownerTable, String ownerId, String kind) async {
-    final rows = await _client.rpc('list_secret_kinds', params: {'p_owner_table': ownerTable, 'p_owner_id': ownerId});
-    return (rows as List).contains(kind);
+    final rows = await _client
+        .from('vault_secrets_meta')
+        .select('id')
+        .eq('target_type', targetType(ownerTable))
+        .eq('target_id', ownerId)
+        .eq('label', kind)
+        .isFilter('deleted_at', null);
+    return (rows as List).isNotEmpty;
   }
 }

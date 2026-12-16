@@ -1,7 +1,8 @@
 # ITMS database schema v2
 
-`itms_v2.sql` is the unified schema (7 modules). It is not wired into the app yet;
-the app still uses `backend/supabase/migrations/20261216000001_init.sql` until it is ported.
+The unified schema (7 modules) lives in `backend/supabase/migrations/20261217000001_itms_schema.sql`;
+grants, `my_profile`, `sync_push` and Storage buckets are in `20261217000002_itms_api.sql`.
+The app is wired to it (see `docs/API.md`). The first schema (`20261216000001_init.sql`) was removed.
 
 ## What changed from the first proposal
 | Area | v2 |
@@ -23,7 +24,7 @@ the app still uses `backend/supabase/migrations/20261216000001_init.sql` until i
 
 ## Test
 ```
-psql -d test -f tests/stub.sql      # Supabase auth stand-in
-psql -d test -f itms_v2.sql
+psql -d test -f tests/stub.sql      # Supabase auth/storage stand-in
+cat ../supabase/migrations/*.sql | psql -d test
 psql -d test -f tests/v2_test.sql   # each "expect ERROR" line must fail
 ```

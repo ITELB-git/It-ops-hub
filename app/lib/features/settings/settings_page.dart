@@ -5,9 +5,11 @@ import '../../core/config/app_config.dart';
 import '../../core/config/branches.dart';
 import '../../core/config/org_settings.dart';
 import '../../core/di.dart';
+import '../../core/org/org_data.dart';
 import '../../core/security/auth_service.dart';
 import '../../core/security/rbac.dart';
 import '../../core/storage/seed.dart';
+import '../../core/sync/sync_api.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
@@ -77,7 +79,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 icon: const Icon(Icons.cloud_upload_outlined),
                 label: const Text('رفع كل البيانات المحلية إلى الخادم'),
                 onPressed: () {
-                  SyncService(store, client).markAllForUpload();
+                  SyncService(store, SupabaseSyncApi(client)).markAllForUpload();
                   ref.read(syncProvider.notifier).syncNow();
                   showToast(context, 'جارٍ رفع البيانات...');
                 },
@@ -260,8 +262,8 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
   late final _name = TextEditingController(text: OrgSettings.orgName);
   late final _branches = TextEditingController(
       text: OrgSettings.branches.entries.map((e) => '${e.key} = ${e.value}').join('\n'));
-  late final _cats = TextEditingController(text: OrgSettings.ticketCategories.join('\n'));
-  late final _sims = TextEditingController(text: OrgSettings.simProviders.join('\n'));
+  late final _cats = TextEditingController(text: OrgSettings.ticketCategories.values.join('\n'));
+  late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
 
   List<String> _lines(TextEditingController c) =>
       c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
@@ -278,19 +280,25 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     final cats = _lines(_cats);
     final sims = _lines(_sims);
     OrgSettings.orgName = _name.text.trim();
-    OrgSettings.branches = branches;
-    if (cats.isNotEmpty) OrgSettings.ticketCategories = cats;
-    if (sims.isNotEmpty) OrgSettings.simProviders = sims;
     final store = ref.read(storeProvider);
     OrgSettings.save(store);
+    OrgData.saveSites(branches); // synced like any other table
+    if (cats.isNotEmpty) OrgData.saveLookupLabels('ticket_category', cats);
+    if (sims.isNotEmpty) OrgData.saveLookupLabels('sim_provider', sims);
     final client = ref.read(supabaseProvider);
     if (client != null) {
       try {
-        await client.from('branches').upsert([
-          for (final e in branches.entries) {'code': e.key, 'name_ar': e.value}
+        await client.from('org_settings').update({'org_name': OrgSettings.orgName}).eq('id', true);
+        await client.from('lookups').upsert([
+          for (final r in [...OrgData.lookups('ticket_category', activeOnly: false), ...OrgData.lookups('sim_provider', activeOnly: false)])
+            {for (final k in const ['list_code', 'code', 'label_ar', 'label_en', 'sort_order', 'is_active']) k: r[k]}
         ]);
+        for (final r in store.dirtyRows('lookups')) {
+          store.markClean('lookups', [r['id'] as String]);
+        }
+        ref.read(syncProvider.notifier).syncNow();
       } catch (e) {
-        if (mounted) showToast(context, 'تم الحفظ على هذا الجهاز، وتعذر تحديث الفروع على الخادم: $e', error: true);
+        if (mounted) showToast(context, 'تم الحفظ على هذا الجهاز، وتعذر تحديث الخادم: $e', error: true);
       }
     }
     await ref.read(auditServiceProvider).log(ref.read(sessionProvider), 'تحديث إعدادات الجهة');

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/org/org_data.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json.dart';
@@ -17,6 +18,22 @@ enum Literacy {
   static Literacy parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => good);
 }
 
+enum EmploymentStatus {
+  onboarding('onboarding', 'قيد التعيين'),
+  active('active', 'على رأس العمل'),
+  openLeave('open_leave', 'إجازة مفتوحة'),
+  suspended('suspended', 'موقوف'),
+  resigned('resigned', 'انتهت خدمته');
+
+  const EmploymentStatus(this.db, this.label);
+  final String db;
+  final String label;
+  static EmploymentStatus parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => active);
+}
+
+/// An employee (server `employees`). Devices, SIMs and accessories in their
+/// custody are not stored here: they come from the assets / SIMs assigned to
+/// them (see custody.dart).
 class Employee implements Entity {
   Employee({
     required this.id,
@@ -26,20 +43,11 @@ class Employee implements Entity {
     this.grade = '',
     required this.branch,
     this.phone = '',
+    this.whatsapp = '',
     this.email = '',
     this.literacy = Literacy.good,
-    this.primaryDevice = '',
-    this.osType = '',
-    this.simInfo = '',
-    this.phoneInfo = '',
-    this.mifiInfo = '',
-    this.accounts = '',
-    this.accCharger = false,
-    this.accBag = false,
-    this.accCover = false,
-    this.accBox = false,
-    this.custodyStatus = '',
-    this.onLeave = false,
+    this.status = EmploymentStatus.active,
+    this.notes = '',
   });
 
   @override
@@ -47,142 +55,232 @@ class Employee implements Entity {
   final String? code;
   final String name;
   final String department;
-  final String grade;
+  final String grade; // job title
   final String branch;
   final String phone;
+  final String whatsapp; // E.164, e.g. +2499...
   final String email;
   final Literacy literacy;
-  final String primaryDevice;
-  final String osType;
-  final String simInfo;
-  final String phoneInfo;
-  final String mifiInfo;
-  final String accounts;
-  final bool accCharger;
-  final bool accBag;
-  final bool accCover;
-  final bool accBox;
-  final String custodyStatus;
-  final bool onLeave;
+  final EmploymentStatus status;
+  final String notes; // digital accounts and remarks
 
-  /// Accessories that were not handed back / handed over.
-  List<String> get missingAccessories => [
-        if (!accCharger) 'الشاحن',
-        if (!accBag) 'شنطة اللابتوب',
-        if (!accCover) 'كفر الهاتف',
-        if (!accBox) 'كرتونة الهاتف',
-      ];
+  bool get onLeave => status == EmploymentStatus.openLeave;
 
-  bool get custodyComplete => missingAccessories.isEmpty && !custodyStatus.contains('🚨');
+  /// Digits only, for wa.me / tel: links.
+  String get dialDigits => (whatsapp.isNotEmpty ? whatsapp : phone).replaceAll(RegExp(r'\D'), '');
 
   factory Employee.fromJson(Map<String, dynamic> j) => Employee(
         id: s(j, 'id'),
-        code: sn(j, 'code'),
-        name: s(j, 'name'),
-        department: s(j, 'department'),
-        grade: s(j, 'grade'),
-        branch: s(j, 'branch', 'MAIN'),
+        code: sn(j, 'emp_code'),
+        name: s(j, 'full_name_ar'),
+        department: OrgData.departmentName(sn(j, 'department_id')),
+        grade: s(j, 'job_title'),
+        branch: OrgData.siteCodeOf(sn(j, 'site_id')),
         phone: s(j, 'phone'),
+        whatsapp: s(j, 'whatsapp_e164'),
         email: s(j, 'email'),
-        literacy: Literacy.parse(sn(j, 'literacy')),
-        primaryDevice: s(j, 'primary_device'),
-        osType: s(j, 'os_type'),
-        simInfo: s(j, 'sim_info'),
-        phoneInfo: s(j, 'phone_info'),
-        mifiInfo: s(j, 'mifi_info'),
-        accounts: s(j, 'accounts'),
-        accCharger: b(j, 'acc_charger'),
-        accBag: b(j, 'acc_bag'),
-        accCover: b(j, 'acc_cover'),
-        accBox: b(j, 'acc_box'),
-        custodyStatus: s(j, 'custody_status'),
-        onLeave: b(j, 'on_leave'),
+        literacy: Literacy.parse(sn(j, 'tech_literacy')),
+        status: EmploymentStatus.parse(sn(j, 'employment_status')),
+        notes: s(j, 'notes'),
       );
+
+  static String? _n(String v) => v.trim().isEmpty ? null : v.trim();
+
+  /// Normalizes a phone to E.164 (+digits) or null.
+  static String? e164(String v) {
+    final d = v.replaceAll(RegExp(r'[^\d+]'), '');
+    if (d.isEmpty) return null;
+    final digits = d.replaceAll('+', '').replaceFirst(RegExp(r'^00'), '');
+    return digits.length >= 7 && digits.length <= 15 && !digits.startsWith('0') ? '+$digits' : null;
+  }
 
   @override
   Map<String, dynamic> toJson() => {
         'id': id,
-        'code': code,
-        'name': name,
-        'department': department,
-        'grade': grade,
-        'branch': branch,
-        'phone': phone,
-        'email': email,
-        'literacy': literacy.db,
-        'primary_device': primaryDevice,
-        'os_type': osType,
-        'sim_info': simInfo,
-        'phone_info': phoneInfo,
-        'mifi_info': mifiInfo,
-        'accounts': accounts,
-        'acc_charger': accCharger,
-        'acc_bag': accBag,
-        'acc_cover': accCover,
-        'acc_box': accBox,
-        'custody_status': custodyStatus,
-        'on_leave': onLeave,
+        'emp_code': _n(code ?? ''),
+        'full_name_ar': name.trim(),
+        'department_id': OrgData.departmentIdOf(department),
+        'job_title': _n(grade),
+        'site_id': OrgData.siteIdOf(branch),
+        'phone': _n(phone),
+        'whatsapp_e164': e164(whatsapp.isNotEmpty ? whatsapp : phone),
+        'email': _n(email)?.toLowerCase(),
+        'tech_literacy': literacy.db,
+        'employment_status': status.db,
+        'notes': _n(notes),
       };
 
-  Employee copyWith({Literacy? literacy, bool? accCharger, bool? accBag, bool? accCover, bool? accBox, String? custodyStatus}) {
-    final j = toJson();
-    if (literacy != null) j['literacy'] = literacy.db;
-    if (accCharger != null) j['acc_charger'] = accCharger;
-    if (accBag != null) j['acc_bag'] = accBag;
-    if (accCover != null) j['acc_cover'] = accCover;
-    if (accBox != null) j['acc_box'] = accBox;
-    if (custodyStatus != null) j['custody_status'] = custodyStatus;
-    return Employee.fromJson(j);
-  }
+  Employee copyWith({Literacy? literacy, EmploymentStatus? status}) => Employee(
+        id: id,
+        code: code,
+        name: name,
+        department: department,
+        grade: grade,
+        branch: branch,
+        phone: phone,
+        whatsapp: whatsapp,
+        email: email,
+        literacy: literacy ?? this.literacy,
+        status: status ?? this.status,
+        notes: notes,
+      );
 
   bool matches(String q) {
     final x = q.toLowerCase();
     return name.toLowerCase().contains(x) ||
         department.toLowerCase().contains(x) ||
         phone.contains(x) ||
-        primaryDevice.toLowerCase().contains(x);
+        (code ?? '').toLowerCase().contains(x) ||
+        email.toLowerCase().contains(x);
   }
 }
 
-/// A signed handover / clearance form.
-class ClearanceReport implements Entity {
-  ClearanceReport({
+enum ClearanceKind {
+  handover('handover', 'استلام عهدة'),
+  returned('return', 'إرجاع عهدة'),
+  leaveReturn('leave_return', 'عودة من إجازة'),
+  clearance('final_clearance', 'إخلاء طرف');
+
+  const ClearanceKind(this.db, this.label);
+  final String db;
+  final String label;
+  static ClearanceKind parse(String? v) =>
+      v == 'clearance' ? clearance : values.firstWhere((e) => e.db == v, orElse: () => handover);
+}
+
+enum ClearanceStatus {
+  draft('draft', 'مسودة', AppColors.muted),
+  printed('printed', 'مطبوع بانتظار التوقيع', AppColors.amber),
+  uploaded('uploaded', 'موقّع ومرفوع', AppColors.sky),
+  extracted('extracted', 'تمت قراءة بياناته', AppColors.sky),
+  verified('verified', 'تم التحقق', AppColors.sky),
+  approved('approved', 'معتمد', AppColors.emerald),
+  rejected('rejected', 'مرفوض', AppColors.rose);
+
+  const ClearanceStatus(this.db, this.label, this.color);
+  final String db;
+  final String label;
+  final Color color;
+  static ClearanceStatus parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => draft);
+}
+
+/// A custody form: handover / return / clearance (server `clearance_docs`).
+class ClearanceDoc implements Entity {
+  ClearanceDoc({
     required this.id,
+    this.number,
     required this.employeeId,
-    this.kind = 'clearance',
-    this.signaturePath,
-    required this.snapshot,
-    this.signedBy,
+    required this.kind,
+    this.status = ClearanceStatus.draft,
+    this.expected = const {},
+    this.signedFileKey,
+    this.signedFileSha256,
+    this.signedFileMime,
+    this.signatureDetected,
     required this.createdAt,
   });
 
   @override
   final String id;
+  final String? number; // CUS-YYYY-NNNNNN, assigned by the server
   final String employeeId;
-  final String kind;
-  final String? signaturePath;
-  final Map<String, dynamic> snapshot;
-  final String? signedBy;
+  final ClearanceKind kind;
+  final ClearanceStatus status;
+  final Map<String, dynamic> expected; // what was printed on the form
+  final String? signedFileKey;
+  final String? signedFileSha256;
+  final String? signedFileMime;
+  final bool? signatureDetected;
   final DateTime createdAt;
 
-  factory ClearanceReport.fromJson(Map<String, dynamic> j) => ClearanceReport(
+  factory ClearanceDoc.fromJson(Map<String, dynamic> j) => ClearanceDoc(
         id: s(j, 'id'),
+        number: sn(j, 'doc_number'),
         employeeId: s(j, 'employee_id'),
-        kind: s(j, 'kind', 'clearance'),
-        signaturePath: sn(j, 'signature_path'),
-        snapshot: Map<String, dynamic>.from((j['snapshot'] ?? {}) as Map),
-        signedBy: sn(j, 'signed_by'),
+        kind: ClearanceKind.parse(sn(j, 'doc_type')),
+        status: ClearanceStatus.parse(sn(j, 'status')),
+        expected: Map<String, dynamic>.from((j['expected_json'] ?? const {}) as Map),
+        signedFileKey: sn(j, 'signed_file_key'),
+        signedFileSha256: sn(j, 'signed_file_sha256'),
+        signedFileMime: sn(j, 'signed_file_mime'),
+        signatureDetected: j['signature_detected'] as bool?,
         createdAt: dt(j, 'created_at') ?? DateTime.now(),
       );
 
   @override
   Map<String, dynamic> toJson() => {
         'id': id,
+        if (number != null) 'doc_number': number,
         'employee_id': employeeId,
-        'kind': kind,
-        'signature_path': signaturePath,
-        'snapshot': snapshot,
-        'signed_by': signedBy,
+        'doc_type': kind.db,
+        'status': status.db,
+        'expected_json': expected,
+        'signed_file_key': signedFileKey,
+        'signed_file_sha256': signedFileSha256,
+        'signed_file_mime': signedFileMime,
+        'signature_detected': signatureDetected,
         'created_at': createdAt.toUtc().toIso8601String(),
+      };
+}
+
+/// One handover / return of an asset or SIM (server `custody_movements`).
+class CustodyMovement implements Entity {
+  CustodyMovement({
+    required this.id,
+    required this.employeeId,
+    this.assetId,
+    this.simId,
+    this.docId,
+    required this.action,
+    this.accessories = const {},
+    this.missing = '',
+    this.byItUserId,
+    required this.at,
+  });
+
+  @override
+  final String id;
+  final String employeeId;
+  final String? assetId;
+  final String? simId;
+  final String? docId;
+  final String action; // handover | return | transfer | clearance
+  final Map<String, dynamic> accessories;
+  final String missing;
+  final String? byItUserId;
+  final DateTime at;
+
+  String get actionLabel => switch (action) {
+        'handover' => 'تسليم',
+        'return' => 'استلام (إرجاع)',
+        'transfer' => 'نقل',
+        _ => 'إخلاء طرف',
+      };
+
+  factory CustodyMovement.fromJson(Map<String, dynamic> j) => CustodyMovement(
+        id: s(j, 'id'),
+        employeeId: s(j, 'employee_id'),
+        assetId: sn(j, 'asset_id'),
+        simId: sn(j, 'sim_id'),
+        docId: sn(j, 'clearance_doc_id'),
+        action: s(j, 'action_type', 'handover'),
+        accessories: Map<String, dynamic>.from((j['accessories_snapshot'] ?? const {}) as Map),
+        missing: s(j, 'missing_items_notes'),
+        byItUserId: sn(j, 'performed_by_it_id'),
+        at: dt(j, 'created_at') ?? DateTime.now(),
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'employee_id': employeeId,
+        'asset_id': assetId,
+        'sim_id': simId,
+        'clearance_doc_id': docId,
+        'action_type': action,
+        'accessories_snapshot': accessories,
+        'missing_items_notes': missing.isEmpty ? null : missing,
+        'performed_by_it_id': byItUserId,
+        'created_at': at.toUtc().toIso8601String(),
       };
 }

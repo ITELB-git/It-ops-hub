@@ -8,6 +8,8 @@ import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../../core/org/org_data.dart';
+import '../employees/domain.dart';
 import 'application.dart';
 import 'domain.dart';
 
@@ -70,6 +72,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
         DeviceType.computer => Icons.laptop_windows_outlined,
         DeviceType.mobile => Icons.phone_android_outlined,
         DeviceType.printer => Icons.print_outlined,
+        DeviceType.other => Icons.devices_other_outlined,
       };
 
   Future<void> _toggleReveal() async {
@@ -104,7 +107,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(d.model, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                Text([if (d.brand.isNotEmpty) d.brand, d.model].join(' '), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
                 Text('${d.code ?? ''}  •  S/N: ${d.serial}', textDirection: TextDirection.ltr,
                     style: const TextStyle(fontSize: 11, color: AppColors.muted)),
               ]),
@@ -127,10 +130,16 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
           ]),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 6, children: [
-            Pill(d.type.label, color: net ? AppColors.sky : AppColors.navy),
+            Pill(d.categoryLabel, color: net ? AppColors.sky : AppColors.navy),
             Pill(Branches.label(d.branch), color: AppColors.amber, icon: Icons.location_on_outlined),
             if (d.location.isNotEmpty) Pill(d.location, color: AppColors.muted),
-            if (d.inWarehouse) const Pill('بالمخزن', color: AppColors.emerald, icon: Icons.inventory_2_outlined),
+            Pill(
+              d.assignedEmployeeId != null
+                  ? 'بعهدة: ${ref.watch(employeesProvider).value?.where((e) => e.id == d.assignedEmployeeId).firstOrNull?.name ?? '-'}'
+                  : d.status.label,
+              color: d.inWarehouse ? AppColors.emerald : (d.assignedEmployeeId != null ? AppColors.navy : AppColors.muted),
+              icon: d.inWarehouse ? Icons.inventory_2_outlined : Icons.person_outline,
+            ),
           ]),
           const SizedBox(height: 10),
           Wrap(spacing: 24, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -219,9 +228,11 @@ class _DeviceForm extends ConsumerStatefulWidget {
 
 class _DeviceFormState extends ConsumerState<_DeviceForm> {
   final _form = GlobalKey<FormState>();
-  late DeviceType _type = widget.existing?.type ?? DeviceType.computer;
+  late String _category = widget.existing?.category ?? 'laptop';
   late String _branch = widget.existing?.branch ?? Branches.first;
-  late bool _warehouse = widget.existing?.inWarehouse ?? false;
+  late AssetStatus _status = widget.existing?.status ?? AssetStatus.inStock;
+  late String? _employee = widget.existing?.assignedEmployeeId;
+  late final _brand = TextEditingController(text: widget.existing?.brand);
   late final _model = TextEditingController(text: widget.existing?.model);
   late final _serial = TextEditingController(text: widget.existing?.serial);
   late final _location = TextEditingController(text: widget.existing?.location);
@@ -238,7 +249,8 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
     final d = Device(
       id: e?.id ?? newId(),
       code: e?.code ?? 'DEV-${DateTime.now().millisecondsSinceEpoch % 100000}',
-      type: _type,
+      category: _category,
+      brand: _brand.text.trim(),
       model: _model.text.trim(),
       serial: _serial.text.trim(),
       branch: _branch,
@@ -247,8 +259,9 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
       osType: _os.text.trim(),
       ssid: _ssid.text.trim(),
       adminUrl: _url.text.trim(),
-      assignedEmployeeId: e?.assignedEmployeeId,
-      inWarehouse: _warehouse,
+      assignedEmployeeId: _employee,
+      status: _status,
+      notes: e?.notes ?? '',
     );
     final ok = await runAction(context, () async {
       await ref.read(deviceActionsProvider).save(d, secret: _secret.text);
@@ -259,18 +272,21 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
 
   @override
   Widget build(BuildContext context) {
-    final net = _type == DeviceType.network;
+    final net = DeviceType.ofCategory(_category) == DeviceType.network;
+    final employees = [...(ref.watch(employeesProvider).value ?? const <Employee>[])]..sort((a, b) => a.name.compareTo(b.name));
     const gap = SizedBox(height: 12);
     return Form(
       key: _form,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Select<DeviceType>(
+        Select<String>(
           label: 'نوع الجهاز',
           width: null,
-          value: _type,
-          items: {for (final t in DeviceType.values) t: t.label},
-          onChanged: (v) => setState(() => _type = v),
+          value: _category,
+          items: {...OrgData.options('asset_category'), if (!OrgData.options('asset_category').containsKey(_category)) _category: _category},
+          onChanged: (v) => setState(() => _category = v),
         ),
+        gap,
+        TextFormField(controller: _brand, decoration: const InputDecoration(labelText: 'الشركة المصنعة')),
         gap,
         TextFormField(
           controller: _model,
@@ -288,13 +304,26 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
           onChanged: (v) => setState(() => _branch = v),
         ),
         gap,
-        TextFormField(controller: _location, decoration: const InputDecoration(labelText: 'الموقع / بعهدة')),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _warehouse,
-          onChanged: (v) => setState(() => _warehouse = v),
-          title: const Text('موجود بالمخزن (غير مسلَّم)'),
+        TextFormField(controller: _location, decoration: const InputDecoration(labelText: 'الموقع (مكتب / غرفة السيرفرات...)')),
+        gap,
+        Select<String?>(
+          label: 'بعهدة الموظف',
+          width: null,
+          value: _employee,
+          items: {null: '— غير مسلَّم لموظف —', for (final e in employees) e.id: e.name},
+          onChanged: (v) => setState(() => _employee = v),
         ),
+        gap,
+        if (_employee == null) ...[
+          Select<AssetStatus>(
+            label: 'الحالة',
+            width: null,
+            value: _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
+            items: {for (final s in AssetStatus.values) if (s != AssetStatus.assigned) s: s.label},
+            onChanged: (v) => setState(() => _status = v),
+          ),
+          gap,
+        ],
         if (net) ...[
           TextFormField(controller: _ssid, decoration: const InputDecoration(labelText: 'اسم الشبكة SSID')),
           gap,

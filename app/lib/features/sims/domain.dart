@@ -1,21 +1,24 @@
+import '../../core/org/org_data.dart';
 import '../../core/storage/repository.dart';
 import '../../core/utils/json.dart';
 
 enum SimStatus {
   active('active', 'نشط'),
-  inactive('inactive', 'غير نشط / احتياط بالمخزن');
+  inactive('spare', 'غير نشط / احتياط بالمخزن'),
+  suspended('suspended', 'موقوف'),
+  lost('lost', 'مفقود');
 
   const SimStatus(this.db, this.label);
   final String db;
   final String label;
-  static SimStatus parse(String? v) => v == 'inactive' ? inactive : active;
+  static SimStatus parse(String? v) =>
+      v == 'inactive' ? inactive : values.firstWhere((e) => e.db == v, orElse: () => active);
 }
 
-
+/// A SIM card (server `sim_cards` table). [provider] is a lookup code.
 class Sim implements Entity {
   Sim({
     required this.id,
-    this.code,
     required this.provider,
     required this.number,
     this.iccid = '',
@@ -28,44 +31,57 @@ class Sim implements Entity {
 
   @override
   final String id;
-  final String? code;
   final String provider;
   final String number;
   final String iccid;
   final String package;
-  final String owner;
+  final String owner; // free text: device or department holding it
   final String? employeeId;
   final String branch;
   final SimStatus status;
 
+  String get providerLabel => OrgData.label('sim_provider', provider);
+
   factory Sim.fromJson(Map<String, dynamic> j) => Sim(
         id: s(j, 'id'),
-        code: sn(j, 'code'),
-        provider: s(j, 'provider'),
-        number: s(j, 'number'),
-        iccid: s(j, 'iccid'),
-        package: s(j, 'package'),
-        owner: s(j, 'owner'),
-        employeeId: sn(j, 'employee_id'),
-        branch: s(j, 'branch', 'MAIN'),
+        provider: s(j, 'provider', 'other'),
+        number: s(j, 'phone_number'),
+        iccid: s(j, 'iccid_serial'),
+        package: s(j, 'package_name'),
+        owner: s(j, 'notes'),
+        employeeId: sn(j, 'assigned_employee_id'),
+        branch: OrgData.siteCodeOf(sn(j, 'site_id')),
         status: SimStatus.parse(sn(j, 'status')),
       );
+
+  String? _n(String v) => v.trim().isEmpty ? null : v.trim();
 
   @override
   Map<String, dynamic> toJson() => {
         'id': id,
-        'code': code,
         'provider': provider,
-        'number': number,
-        'iccid': iccid,
-        'package': package,
-        'owner': owner,
-        'employee_id': employeeId,
-        'branch': branch,
+        'phone_number': _n(number),
+        'iccid_serial': _n(iccid),
+        'package_name': _n(package),
+        'notes': _n(owner),
+        'assigned_employee_id': employeeId,
+        'site_id': OrgData.siteIdOf(branch),
         'status': status.db,
       };
 
-  Sim toggled() => Sim.fromJson(toJson()..['status'] = status == SimStatus.active ? 'inactive' : 'active');
+  Sim copyWith({SimStatus? status, String? employeeId, bool clearEmployee = false}) => Sim(
+        id: id,
+        provider: provider,
+        number: number,
+        iccid: iccid,
+        package: package,
+        owner: owner,
+        employeeId: clearEmployee ? null : (employeeId ?? this.employeeId),
+        branch: branch,
+        status: status ?? this.status,
+      );
+
+  Sim toggled() => copyWith(status: status == SimStatus.active ? SimStatus.inactive : SimStatus.active);
 
   bool matches(String q) {
     final x = q.toLowerCase();

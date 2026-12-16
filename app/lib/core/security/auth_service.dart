@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../org/org_data.dart';
 import '../storage/local_store.dart';
 import '../storage/repository.dart';
 import 'app_user.dart';
@@ -12,8 +13,9 @@ import 'rbac.dart';
 /// Signs users in.
 ///
 /// * Standalone mode: users are kept on the device with a PBKDF2-hashed PIN.
-/// * Server mode: Supabase Auth (email + password); the role and branch come
-///   from the `profiles` table so they cannot be changed from the client.
+/// * Server mode: Supabase Auth with the company e-mail (accounts are created
+///   by invitation only). Role, branches and the per-person permissions come
+///   from `my_profile()` so they cannot be changed from the client.
 abstract class AuthService {
   bool get isRemote;
   Future<AppUser?> restore();
@@ -85,14 +87,18 @@ class RemoteAuthService implements AuthService {
   bool get isRemote => true;
 
   Future<AppUser> _profile(User u) async {
-    final p = await _client.from('profiles').select().eq('user_id', u.id).maybeSingle();
-    if (p == null) throw AccessDenied('لا يوجد ملف صلاحيات لهذا الحساب. اطلب من مدير تقنية المعلومات تفعيله.');
+    final p = await _client.rpc('my_profile') as Map<String, dynamic>?;
+    if (p == null || p['kind'] != 'it_user') {
+      throw AccessDenied('هذا الحساب غير مسجل كمستخدم في قسم تقنية المعلومات. اطلب من المدير إرسال دعوة لبريدك.');
+    }
+    final sites = (p['allowed_site_ids'] as List?)?.cast<String>();
     return AppUser(
-      id: u.id,
+      id: p['id'] as String,
       name: p['full_name'] as String,
       role: AppRole.parse(p['role'] as String?),
-      branch: p['branch'] as String?,
+      branch: sites != null && sites.length == 1 ? OrgData.siteCodeOf(sites.single) : null,
       email: u.email,
+      permissions: Permission.fromCodes(List<String>.from((p['permissions'] ?? const []) as List)),
     );
   }
 

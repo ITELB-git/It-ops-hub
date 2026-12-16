@@ -1,0 +1,107 @@
+# ITMS server API and sync protocol
+
+The server is Supabase (PostgreSQL 16 + Auth + Storage + Edge Functions).
+The app talks to it in three ways:
+
+1. **PostgREST tables and views**, protected by Row Level Security (RLS).
+2. **RPC functions**, called with `supabase.rpc(...)`.
+3. **Edge Functions**, used only where a secret must stay on the server.
+
+Clients use only the public `anon` key plus the signed-in user's token.
+The `service_role` key is never placed in the app.
+
+## Migrations
+| File | Contents |
+|---|---|
+| `backend/supabase/migrations/20261217000001_itms_schema.sql` | Schema v2: tables, lookups, sync columns, triggers, RLS, audit, vault metadata, `sync_pull` |
+| `backend/supabase/migrations/20261217000002_itms_api.sql` | Grants, `my_profile`, `sync_push`, and Storage buckets with their policies |
+
+The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
+
+## Sign-in and permissions
+- Accounts are created only by invitation (Edge Function `invite-user`).
+  The e-mail must belong to `org_settings.allowed_email_domains`.
+- `rpc('my_profile')` returns the signed-in user's profile:
+  `{kind: 'it_user'|'employee'|null, id, full_name, role, tier, allowed_site_ids, permissions[]}`.
+  The app takes its permissions from this answer. The database enforces the same rules through RLS and `has_perm()`.
+- Role defaults live in `role_permissions`.
+  The IT manager can grant or revoke a single permission for one person in `it_user_permissions`.
+  Nobody can change their own permissions, and every change is audited.
+
+## Sync protocol
+Synced tables, in the order they are pushed:
+`sites, departments, vendors, employees, assets, asset_accessories, sim_cards, tickets, licenses_contracts, clearance_docs, custody_movements`.
+`lookups`, `org_settings` and `it_users` are pulled only.
+
+Every synced row has four sync columns:
+- `updated_at`
+- `deleted_at`: deletes are always soft.
+- `row_version`: increases on every update.
+- `sync_xid`: the id of the transaction that last wrote the row.
+
+### Pull
+`rpc('sync_pull', {p_table, p_since, p_after_id, p_limit})` returns `{rows, has_more, next_since, next_after_id}`.
+- Start with `p_since = '0'`. Save `next_since` and `next_after_id` for each table, and keep calling while `has_more` is true.
+- The cursor is based on the oldest transaction still open (`pg_snapshot_xmin`). A transaction that commits late is never skipped.
+- RLS applies, so each user receives only the rows and sites they are allowed to see.
+
+### Push
+`rpc('sync_push', {p_table, p_rows})` takes a JSON array of rows and returns one result per row:
+`{id, status: 'ok'|'conflict'|'error', row?, message?, code?}`. On `ok` and `conflict`, `row` is the server's current row.
+
+- **New id:** the row is inserted.
+- **Existing id:** only the columns that were sent are updated. The row must carry the `row_version` the client edited.
+  - If the server's version has moved on, the result is `conflict`, together with the current server row.
+  - The client then merges field by field. Columns the user changed locally (kept in `_changed`) win; the rest take the server's value. The client sends the merge again.
+- Each row runs in its own sub-transaction, so one bad row does not block the others.
+- Numbers the server assigns cannot be overwritten by a client: `ticket_number`, SLA due time, `doc_number` and `created_at`.
+- Writing to `vault_secrets` and `audit_logs` is refused.
+
+### Client loop (`app/lib/core/sync/sync_service.dart`)
+1. Push the dirty rows of every table, sending only the changed columns. Conflicts are merged and sent again, up to 2 passes.
+2. Pull every table from its saved cursor. A pulled row never overwrites a local row that is still dirty.
+3. Pull `lookups` and `org_settings`.
+4. Record the result: pushed, pulled, conflicts and errors.
+
+## RPC reference
+| Function | Purpose | Who |
+|---|---|---|
+| `my_profile()` | Profile and permissions of the signed-in user | any signed-in user |
+| `my_permissions()` | Permission codes only | any signed-in user |
+| `sync_pull(table, since, after_id, limit)` | Changes since the cursor | per RLS |
+| `sync_push(table, rows)` | Insert or update with conflict detection | per RLS |
+| `audit_write(action, target_table, target_id, details)` | Append to the audit log | any signed-in user (actor taken from the token) |
+| `vault_authorize_reveal(secret_id)` | Checks the right to reveal and audits it; called by the `vault` function | `vault.reveal` |
+| `import_rollback(batch_id)` | Removes rows from a committed import that nobody has edited since | per RLS on the imported tables |
+| `ticket_sla_breached(ticket)` | SLA check used by views and alerts | read |
+
+Views: `vault_secrets_meta` (secret labels without values) and `v_licenses` (computed licence status).
+
+## Edge Functions
+| Function | Request | Secrets (Supabase → Edge Functions → Secrets) |
+|---|---|---|
+| `vault` | `{action:'put', target_type, target_id, label, username?, value}` stores a secret encrypted with AES-256-GCM. `{action:'reveal', secret_id}` returns `{value}` after `vault_authorize_reveal`. | `VAULT_KEY_ID` (e.g. `k1`), `VAULT_KEY_k1` (32 random bytes, base64). Several keys can live side by side for rotation. |
+| `invite-user` | `{kind:'it_user', email, full_name, role_code, allowed_site_ids?}` needs `users.manage`. `{kind:'employee', employee_id}` needs `employees.write`. | `ITMS_INVITE_REDIRECT_URL` (optional) |
+
+Both functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase provides automatically.
+
+## Storage buckets
+All three buckets are private. Access is governed by policies.
+- `signed-forms`: signed custody and clearance forms and signatures, at `clearance_docs/<doc_id>/...` (read needs `custody.read`, upload needs `custody.write`). The SHA-256 of each file is stored in `clearance_docs.signed_file_sha256`.
+- `attachments`: ticket attachments.
+- `imports`: uploaded Excel/CSV files.
+
+## Deploy
+```bash
+supabase link --project-ref <ref>
+supabase db push                                   # both migrations
+supabase secrets set VAULT_KEY_ID=k1 VAULT_KEY_k1=$(openssl rand -base64 32)
+supabase functions deploy vault
+supabase functions deploy invite-user
+```
+Then follow the first-manager steps in `docs/DEPLOYMENT.md`.
+
+## Tests
+- Database: `backend/schema/tests/`. See `backend/schema/README.md`.
+- App sync engine: `app/test/sync_test.dart`, which runs against an in-memory fake server.
+- Edge Functions: `deno check backend/supabase/functions/*/index.ts`.

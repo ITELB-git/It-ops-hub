@@ -35,7 +35,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
             (_status == 'ALL' || s.status.db == _status) &&
             (_q.isEmpty || s.matches(_q)))
         .toList()
-      ..sort((a, b) => (a.code ?? a.number).compareTo(b.code ?? b.number));
+      ..sort((a, b) => a.number.compareTo(b.number));
     final canToggle = user?.can(Permission.toggleSimStatus) ?? false;
 
     return ListView(padding: const EdgeInsets.all(20), children: [
@@ -51,7 +51,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
         SearchField(hint: 'بحث بالرقم أو ICCID أو المالك', onChanged: (v) => setState(() => _q = v)),
         Select<String>(
           value: _prov,
-          items: {'ALL': 'جميع الشبكات', for (final p in OrgSettings.simProviders) p: p},
+          items: {'ALL': 'جميع الشبكات', ...OrgSettings.simProviders},
           onChanged: (v) => setState(() => _prov = v),
         ),
         Select<String>(
@@ -70,13 +70,13 @@ class _SimsPageState extends ConsumerState<SimsPage> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               leading: CircleAvatar(
                 backgroundColor: _providerColor(s.provider).withValues(alpha: 0.15),
-                child: Text(s.provider.characters.first,
+                child: Text(s.providerLabel.characters.first,
                     style: TextStyle(fontWeight: FontWeight.w800, color: _providerColor(s.provider))),
               ),
               title: Text(s.number, textDirection: TextDirection.ltr, textAlign: TextAlign.start,
                   style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
               subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${s.provider} • ${s.package}', style: const TextStyle(fontSize: 12)),
+                Text('${s.providerLabel} • ${s.package}', style: const TextStyle(fontSize: 12)),
                 Text('المالك: ${s.owner} • ${s.branch} • ICCID: ${s.iccid}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
               ]),
               trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
@@ -99,7 +99,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
 
 Color _providerColor(String p) {
   const palette = [AppColors.emerald, AppColors.sky, AppColors.amber, AppColors.navy];
-  final i = OrgSettings.simProviders.indexOf(p);
+  final i = OrgSettings.simProviders.keys.toList().indexOf(p);
   return palette[(i < 0 ? 0 : i) % palette.length];
 }
 
@@ -111,7 +111,7 @@ class _SimForm extends ConsumerStatefulWidget {
 
 class _SimFormState extends ConsumerState<_SimForm> {
   final _form = GlobalKey<FormState>();
-  String _provider = OrgSettings.simProviders.first;
+  String _provider = OrgSettings.simProviders.keys.first;
   String _branch = Branches.first;
   String? _employeeId;
   final _number = TextEditingController();
@@ -130,7 +130,7 @@ class _SimFormState extends ConsumerState<_SimForm> {
             label: 'الشبكة',
             width: null,
             value: _provider,
-            items: {for (final p in OrgSettings.simProviders) p: p},
+            items: OrgSettings.simProviders,
             onChanged: (v) => setState(() => _provider = v)),
         gap,
         TextFormField(
@@ -173,7 +173,6 @@ class _SimFormState extends ConsumerState<_SimForm> {
             if (!_form.currentState!.validate()) return;
             final s = Sim(
               id: newId(),
-              code: 'SIM-${DateTime.now().millisecondsSinceEpoch % 10000}',
               provider: _provider,
               number: _number.text.trim(),
               iccid: _iccid.text.trim(),

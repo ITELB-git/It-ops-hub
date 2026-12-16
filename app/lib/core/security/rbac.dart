@@ -13,20 +13,33 @@ enum AppRole {
   /// Short Arabic name, e.g. "مدير تقنية المعلومات".
   String get arabicTitle => description.split(' — ').first;
 
-  static AppRole parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => helpDesk);
+  /// Accepts app codes and server role codes (it_help_desk).
+  static AppRole parse(String? v) =>
+      values.firstWhere((e) => e.db == v || 'it_${e.db}' == v || e.db == 'help_desk' && v == 'it_help_desk', orElse: () => helpDesk);
 }
 
+/// App permissions and the server permission codes that grant them
+/// (backend/supabase/migrations: permissions table). On the server the IT
+/// manager can grant or revoke each one per person.
 enum Permission {
-  revealSecrets,
-  writeSecrets,
-  editAssets,
-  deleteRecords,
-  toggleSimStatus,
-  manageLicenses,
-  manageUsers,
-  viewFullAudit,
-  editEmployees,
-  workTickets,
+  revealSecrets('vault.reveal'),
+  writeSecrets('vault.write'),
+  editAssets('assets.write'),
+  deleteRecords('assets.delete'),
+  toggleSimStatus('sims.write'),
+  manageLicenses('licenses.write'),
+  manageUsers('users.manage'),
+  viewFullAudit('audit.read_all'),
+  editEmployees('employees.write'),
+  workTickets('tickets.write');
+
+  const Permission(this.code);
+  final String code;
+
+  static Set<Permission> fromCodes(Iterable<String> codes) {
+    final c = codes.toSet();
+    return {for (final p in values) if (c.contains(p.code)) p};
+  }
 }
 
 const Map<AppRole, Set<Permission>> _matrix = {

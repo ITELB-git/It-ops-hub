@@ -29,16 +29,16 @@ class _AuditPageState extends ConsumerState<AuditPage> {
     final c = ref.read(supabaseProvider);
     if (c == null) return;
     try {
-      final rows = await c.from('audit_logs').select().order('at', ascending: false).limit(500);
+      final rows = await c.from('audit_logs').select().order('id', ascending: false).limit(500);
       setState(() => _server = [
             for (final r in rows)
               AuditEntry(
                 id: '${r['id']}',
-                at: DateTime.parse(r['at'] as String).toLocal(),
-                userName: '${r['user_id'] ?? '-'}'.substring(0, 8),
-                role: AppRole.parse(r['user_role'] as String?).title,
-                action: r['action'] as String,
-                details: (r['details'] ?? '') as String,
+                at: DateTime.parse(r['created_at'] as String).toLocal(),
+                userName: '${r['actor_label'] ?? '-'}',
+                role: '',
+                action: _actionLabel(r['action'] as String),
+                details: _details(r),
               ),
           ]);
     } catch (_) {/* offline: show local log */}
@@ -81,4 +81,31 @@ class _AuditPageState extends ConsumerState<AuditPage> {
         ),
     ]);
   }
+}
+
+/// Server actions are codes such as ASSETS_UPDATE; app actions are already Arabic text.
+String _actionLabel(String a) {
+  const verbs = {'CREATE': 'إضافة', 'UPDATE': 'تعديل', 'DELETE': 'حذف'};
+  const tables = {
+    'ASSETS': 'جهاز', 'EMPLOYEES': 'موظف', 'SIM_CARDS': 'شريحة', 'TICKETS': 'بلاغ', 'LICENSES_CONTRACTS': 'ترخيص',
+    'CLEARANCE_DOCS': 'نموذج عهدة', 'CUSTODY_MOVEMENTS': 'حركة عهدة', 'SITES': 'فرع', 'IT_USERS': 'مستخدم', 'VAULT_SECRETS': 'كلمة مرور',
+    'NETWORK_DEVICES': 'جهاز شبكة', 'SERVERS': 'سيرفر',
+  };
+  const special = {
+    'VAULT_REVEAL': 'كشف باسويرد من الخزنة', 'VAULT_REVEAL_DENIED': 'محاولة مرفوضة: كشف باسويرد', 'VAULT_WRITE': 'حفظ كلمة مرور مشفرة',
+    'USER_INVITE': 'دعوة مستخدم', 'IMPORT_ROLLBACK': 'التراجع عن استيراد',
+    'USER_PERMISSION_INSERT': 'منح/سحب صلاحية', 'USER_PERMISSION_UPDATE': 'تعديل صلاحية', 'USER_PERMISSION_DELETE': 'إعادة صلاحية للافتراضي',
+  };
+  if (special.containsKey(a)) return special[a]!;
+  final i = a.lastIndexOf('_');
+  if (i > 0 && verbs.containsKey(a.substring(i + 1)) && tables.containsKey(a.substring(0, i))) {
+    return '${verbs[a.substring(i + 1)]} ${tables[a.substring(0, i)]}';
+  }
+  return a;
+}
+
+String _details(Map<String, dynamic> r) {
+  final d = Map<String, dynamic>.from((r['details_json'] ?? const {}) as Map);
+  if (d['text'] is String) return d['text'] as String;
+  return [if (r['target_table'] != null) '${r['target_table']}', ...d.entries.map((e) => '${e.key}: ${e.value}')].join(' • ');
 }

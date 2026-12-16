@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' as intl;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/di.dart';
@@ -12,6 +13,7 @@ import '../devices/domain.dart';
 import '../sims/domain.dart';
 import '../tickets/domain.dart';
 import 'application.dart';
+import 'custody.dart';
 import 'clearance_sheet.dart';
 import 'domain.dart';
 import 'employees_page.dart';
@@ -33,13 +35,20 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
     if (e == null) return const EmptyState('الموظف غير موجود');
     final user = ref.watch(sessionProvider);
     final canEdit = user?.can(Permission.editEmployees) ?? false;
-    final devices = (ref.watch(devicesProvider).value ?? const <Device>[]).where((d) => d.assignedEmployeeId == e.id);
-    final sims = (ref.watch(simsProvider).value ?? const <Sim>[]).where((s) => s.employeeId == e.id);
+    final custody = ref.watch(custodyProvider(e.id));
+    final canHand = user?.can(Permission.editAssets) ?? false;
     final tickets = (ref.watch(ticketsProvider).value ?? const <Ticket>[]).where((t) => t.employeeId == e.id).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final moves = (ref.watch(movementsProvider).value ?? const <CustodyMovement>[]).where((m) => m.employeeId == e.id).toList()
+      ..sort((a, b) => b.at.compareTo(a.at));
+    final docs = (ref.watch(clearanceDocsProvider).value ?? const <ClearanceDoc>[]).where((d) => d.employeeId == e.id).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final allDevices = ref.watch(devicesProvider).value ?? const <Device>[];
+    final allSims = ref.watch(simsProvider).value ?? const <Sim>[];
     final actions = ref.read(employeeActionsProvider);
+    final fmt = intl.DateFormat('yyyy/MM/dd');
 
-    Widget section(String title, IconData icon, List<Widget> children) => Card(
+    Widget section(String title, IconData icon, List<Widget> children, {Widget? action}) => Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -47,6 +56,7 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
                 Icon(icon, color: AppColors.navy, size: 20),
                 const SizedBox(width: 8),
                 Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+                ?action,
               ]),
               const SizedBox(height: 10),
               ...children,
@@ -54,77 +64,95 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
           ),
         );
 
-    Widget kv(String k, String v, {bool ltr = false, Color? color}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 130, child: Text(k, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-            Expanded(
-                child: Text(v.isEmpty ? '-' : v,
-                    textDirection: ltr ? TextDirection.ltr : null,
-                    textAlign: TextAlign.start,
-                    style: TextStyle(fontSize: 13, color: color))),
-          ]),
-        );
-
-    final accessories = [
-      ('الشاحن', e.accCharger, (bool v) => e.copyWith(accCharger: v)),
-      ('شنطة اللابتوب', e.accBag, (bool v) => e.copyWith(accBag: v)),
-      ('كفر الهاتف', e.accCover, (bool v) => e.copyWith(accCover: v)),
-      ('كرتونة الهاتف', e.accBox, (bool v) => e.copyWith(accBox: v)),
-    ];
+    Widget returnButton(VoidCallback onTap) => canHand
+        ? TextButton.icon(onPressed: onTap, icon: const Icon(Icons.assignment_return_outlined, size: 18), label: const Text('استلام'))
+        : const SizedBox.shrink();
 
     final left = [
-      section('الجهاز الرئيسي ونظام التشغيل', Icons.laptop_windows_outlined, [
-        kv('الجهاز', e.primaryDevice),
-        kv('نظام التشغيل', e.osType, ltr: true),
-        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-          const SizedBox(width: 130, child: Text('باسويرد الدخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-          Text(_pass ?? '* * * * * * * *',
-              textDirection: TextDirection.ltr,
-              style: TextStyle(fontWeight: FontWeight.w800, color: _pass != null ? AppColors.rose : AppColors.muted)),
-          TextButton(
-            onPressed: () async {
-              if (_pass != null) return setState(() => _pass = null);
-              final v = await runAction(context, () => actions.revealOsPassword(e));
-              if (!context.mounted) return;
-              if (v == null && (user?.can(Permission.revealSecrets) ?? false)) {
-                showToast(context, 'لا توجد كلمة مرور محفوظة');
-              }
-              setState(() => _pass = v);
-            },
-            child: Text(user?.can(Permission.revealSecrets) ?? false ? (_pass == null ? 'كشف' : 'إخفاء') : '🔒 IT Manager فقط'),
-          ),
-        ]),
-        if (devices.isNotEmpty) ...[
+      section(
+        'الأجهزة المسلَّمة (${custody.devices.length})',
+        Icons.laptop_windows_outlined,
+        [
+          if (custody.devices.isEmpty) const Text('لا توجد أجهزة بعهدته', style: TextStyle(color: AppColors.muted)),
+          for (final d in custody.devices)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(d.type == DeviceType.mobile ? Icons.phone_android : Icons.laptop, color: AppColors.navy),
+              title: Text(d.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text([if (d.code != null) d.code!, if ((d.osType ?? '').isNotEmpty) d.osType!].join(' • '),
+                  textDirection: TextDirection.ltr, textAlign: TextAlign.start),
+              trailing: returnButton(() => _takeBack(context, e, device: d)),
+            ),
           const Divider(),
-          for (final d in devices) kv(d.type.label, '${d.model} (${d.serial})'),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            const SizedBox(width: 130, child: Text('باسويرد الدخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+            Text(_pass ?? '* * * * * * * *',
+                textDirection: TextDirection.ltr,
+                style: TextStyle(fontWeight: FontWeight.w800, color: _pass != null ? AppColors.rose : AppColors.muted)),
+            TextButton(
+              onPressed: () async {
+                if (_pass != null) return setState(() => _pass = null);
+                final v = await runAction(context, () => actions.revealOsPassword(e));
+                if (!context.mounted) return;
+                if (v == null && (user?.can(Permission.revealSecrets) ?? false)) {
+                  showToast(context, 'لا توجد كلمة مرور محفوظة');
+                }
+                setState(() => _pass = v);
+              },
+              child: Text(user?.can(Permission.revealSecrets) ?? false ? (_pass == null ? 'كشف' : 'إخفاء') : '🔒 لمن يملك الصلاحية فقط'),
+            ),
+          ]),
         ],
-      ]),
-      section('الشريحة والحسابات والواي فاي', Icons.sim_card_outlined, [
-        kv('الشريحة', e.simInfo),
-        for (final s in sims) kv(s.provider, '${s.number} — ${s.package} (${s.status.label})', ltr: false),
-        kv('واي فاي / ماي فاي', e.mifiInfo),
-        kv('الحسابات الرقمية', e.accounts),
+        action: canHand
+            ? TextButton.icon(
+                onPressed: () => _pickAndHand(context, e, devices: allDevices.where((d) => d.inWarehouse).toList()),
+                icon: const Icon(Icons.add_circle_outline, size: 18),
+                label: const Text('تسليم جهاز'))
+            : null,
+      ),
+      section(
+        'الشرائح (${custody.sims.length})',
+        Icons.sim_card_outlined,
+        [
+          if (custody.sims.isEmpty) const Text('لا توجد شرائح بعهدته', style: TextStyle(color: AppColors.muted)),
+          for (final s in custody.sims)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('${s.providerLabel} — ${s.number}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${s.package} (${s.status.label})'),
+              trailing: returnButton(() => _takeBack(context, e, sim: s)),
+            ),
+        ],
+        action: canHand
+            ? TextButton.icon(
+                onPressed: () => _pickAndHand(context, e, sims: allSims.where((s) => s.employeeId == null).toList()),
+                icon: const Icon(Icons.add_circle_outline, size: 18),
+                label: const Text('تسليم شريحة'))
+            : null,
+      ),
+      section('الحسابات الرقمية وملاحظات', Icons.manage_accounts_outlined, [
+        Text(e.notes.isEmpty ? '-' : e.notes, style: const TextStyle(fontSize: 13)),
       ]),
     ];
 
     final right = [
-      section('الهاتف والملحقات المسلَّمة', Icons.inventory_2_outlined, [
-        kv('الهاتف', e.phoneInfo),
-        const SizedBox(height: 6),
+      section('الملحقات المسلَّمة', Icons.inventory_2_outlined, [
+        if (custody.accessories.isEmpty) const Text('لا توجد ملحقات مسجلة', style: TextStyle(color: AppColors.muted)),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (label, has, update) in accessories)
+          for (final a in custody.accessories)
             FilterChip(
-              selected: has,
-              onSelected: canEdit ? (v) => runAction(context, () => actions.updateAccessories(e, update(v))) : null,
-              avatar: Icon(has ? Icons.check_circle : Icons.cancel, size: 18, color: has ? AppColors.emerald : AppColors.rose),
+              selected: a.isPresent,
+              onSelected: canEdit ? (v) => runAction(context, () => actions.setAccessory(e, a, v)) : null,
+              avatar: Icon(a.isPresent ? Icons.check_circle : Icons.cancel, size: 18, color: a.isPresent ? AppColors.emerald : AppColors.rose),
               showCheckmark: false,
-              label: Text(label),
+              label: Text('${a.label} — ${custody.devices.where((d) => d.id == a.assetId).firstOrNull?.model ?? ''}'),
             ),
         ]),
         const SizedBox(height: 8),
-        Pill(e.custodyStatus.isEmpty ? '-' : e.custodyStatus,
-            color: e.custodyStatus.contains('🚨') ? AppColors.rose : (e.custodyComplete ? AppColors.emerald : AppColors.amber)),
+        Pill('العهدة: ${custody.statusText}',
+            color: custody.isEmpty ? AppColors.muted : (custody.complete ? AppColors.emerald : AppColors.amber)),
       ]),
       section('الثقافة التقنية', Icons.school_outlined, [
         const Text('تقييم استيعاب الموظف للأنظمة لمساعدة فريق الدعم الفني', style: TextStyle(fontSize: 12, color: AppColors.muted)),
@@ -137,13 +165,36 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               : null,
         ),
       ]),
+      section('سجل العهدة والنماذج', Icons.history_edu_outlined, [
+        if (moves.isEmpty && docs.isEmpty) const Text('لا توجد حركات بعد', style: TextStyle(color: AppColors.muted)),
+        for (final d in docs.take(5))
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.description_outlined, color: AppColors.navy),
+            title: Text('${d.kind.label} ${d.number ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(fmt.format(d.createdAt)),
+            trailing: Pill(d.status.label, color: d.status.color),
+          ),
+        for (final m in moves.take(8))
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(m.action == 'handover' ? Icons.call_made : Icons.call_received,
+                color: m.action == 'handover' ? AppColors.sky : AppColors.emerald),
+            title: Text(
+                '${m.actionLabel}: ${allDevices.where((d) => d.id == m.assetId).firstOrNull?.label ?? allSims.where((s) => s.id == m.simId).map((s) => '${s.providerLabel} ${s.number}').firstOrNull ?? '-'}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text([fmt.format(m.at), if (m.missing.isNotEmpty) 'نواقص: ${m.missing}'].join(' • ')),
+          ),
+      ]),
       section('سجل البلاغات (${tickets.length})', Icons.confirmation_number_outlined, [
         if (tickets.isEmpty) const Text('لا توجد بلاغات', style: TextStyle(color: AppColors.muted)),
         for (final t in tickets.take(6))
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text('${t.code} — ${t.category}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text('${t.code} — ${t.categoryLabel}', style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(t.description, maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: Pill(t.status.label, color: t.status.color),
           ),
@@ -156,7 +207,7 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(e.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
-            Text('${e.code ?? ''} • ${e.department} — ${e.grade} • ${e.branch}',
+            Text([if (e.code != null) e.code!, [e.department, e.grade].where((x) => x.isNotEmpty).join(' — '), e.branch, if (e.status != EmploymentStatus.active) e.status.label].where((x) => x.isNotEmpty).join(' • '),
                 style: const TextStyle(color: AppColors.muted, fontSize: 12)),
           ]),
         ),
@@ -175,9 +226,11 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
       ]),
       const SizedBox(height: 12),
       Wrap(spacing: 10, runSpacing: 10, children: [
-        _ContactButton('واتساب', Icons.chat, AppColors.emerald, Uri.parse('https://wa.me/${e.phone}')),
-        _ContactButton('اتصال ${e.phone}', Icons.call, AppColors.sky, Uri.parse('tel:+${e.phone}')),
-        _ContactButton('إيميل', Icons.mail_outline, AppColors.navy, Uri.parse('mailto:${e.email}')),
+        if (e.dialDigits.isNotEmpty) ...[
+          _ContactButton('واتساب', Icons.chat, AppColors.emerald, Uri.parse('https://wa.me/${e.dialDigits}')),
+          _ContactButton('اتصال ${e.phone.isEmpty ? e.whatsapp : e.phone}', Icons.call, AppColors.sky, Uri.parse('tel:+${e.dialDigits}')),
+        ],
+        if (e.email.isNotEmpty) _ContactButton('إيميل', Icons.mail_outline, AppColors.navy, Uri.parse('mailto:${e.email}')),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: AppColors.amber),
           onPressed: () => showClearanceSheet(context, ref, e),
@@ -198,6 +251,59 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
       }),
     ]);
   }
+}
+
+/// Hand a device or SIM from stock to the employee.
+Future<void> _pickAndHand(BuildContext context, Employee e, {List<Device>? devices, List<Sim>? sims}) async {
+  final items = <String, String>{
+    for (final d in devices ?? const <Device>[]) 'd:${d.id}': '${d.label} — ${d.branch}',
+    for (final s in sims ?? const <Sim>[]) 's:${s.id}': '${s.providerLabel} ${s.number} — ${s.package}',
+  };
+  if (items.isEmpty) {
+    showToast(context, devices != null ? 'لا توجد أجهزة بالمخزن. أضف جهازاً أو اجعل حالته "بالمخزن".' : 'لا توجد شرائح متاحة');
+    return;
+  }
+  final picked = await showDialog<String>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: Text(devices != null ? 'تسليم جهاز إلى ${e.name}' : 'تسليم شريحة إلى ${e.name}'),
+      children: [
+        for (final it in items.entries)
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, it.key), child: Text(it.value)),
+      ],
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  final container = ProviderScope.containerOf(context);
+  final actions = container.read(employeeActionsProvider);
+  final id = picked.substring(2);
+  await runAction(
+    context,
+    () => picked.startsWith('d:')
+        ? actions.handover(e, device: devices!.firstWhere((d) => d.id == id))
+        : actions.handover(e, sim: sims!.firstWhere((s) => s.id == id)),
+    success: 'تم التسليم وتسجيل الحركة',
+  );
+}
+
+/// Take a device or SIM back to stock, noting anything missing.
+Future<void> _takeBack(BuildContext context, Employee e, {Device? device, Sim? sim}) async {
+  final missing = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('استلام ${device?.label ?? '${sim?.providerLabel} ${sim?.number}'}'),
+      content: TextField(controller: missing, decoration: const InputDecoration(labelText: 'نواقص أو ملاحظات (اختياري)')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استلام وإرجاع للمخزن')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final actions = ProviderScope.containerOf(context).read(employeeActionsProvider);
+  await runAction(context, () => actions.takeBack(e, device: device, sim: sim, missing: missing.text.trim()),
+      success: 'تم الاستلام وتسجيل الحركة');
 }
 
 class _ContactButton extends StatelessWidget {

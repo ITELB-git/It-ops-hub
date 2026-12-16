@@ -7,6 +7,8 @@ import 'app.dart';
 import 'core/config/app_config.dart';
 import 'core/config/org_settings.dart';
 import 'core/di.dart';
+import 'core/org/org_data.dart';
+import 'core/storage/legacy_migration.dart';
 import 'core/storage/local_store.dart';
 
 Future<void> main() async {
@@ -29,18 +31,11 @@ Future<void> main() async {
     }
   }
 
-  // 3. Organization settings (name, branches, categories). In server mode the
-  //    branch list comes from the shared `branches` table.
+  // 3. Reference data (branches, lists) and a one-time upgrade of data saved
+  //    by earlier versions. In server mode the sync keeps them up to date.
+  OrgData.attach(store);
   OrgSettings.load(store);
-  if (client != null) {
-    try {
-      final rows = await client.from('branches').select('code, name_ar').order('code');
-      if (rows.isNotEmpty) {
-        OrgSettings.branches = {for (final r in rows) r['code'] as String: r['name_ar'] as String};
-        OrgSettings.save(store);
-      }
-    } catch (_) {/* offline: keep the cached list */}
-  }
+  LegacyMigration.run(store);
 
   final container = ProviderContainer(overrides: [
     storeProvider.overrideWithValue(store),

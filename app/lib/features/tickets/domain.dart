@@ -1,86 +1,132 @@
 import 'package:flutter/material.dart';
 
+import '../../core/org/org_data.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json.dart';
 
 enum TicketStatus {
-  received('received', 'تم الاستلام', AppColors.amber),
+  received('pending', 'تم الاستلام', AppColors.amber),
   inProgress('in_progress', 'قيد المعالجة', AppColors.sky),
-  resolved('resolved', 'تم الحل', AppColors.emerald);
+  waitingUser('waiting_user', 'بانتظار الموظف', AppColors.muted),
+  resolved('resolved', 'تم الحل', AppColors.emerald),
+  closed('closed', 'مغلق', AppColors.emerald),
+  cancelled('cancelled', 'ملغى', AppColors.muted);
 
   const TicketStatus(this.db, this.label, this.color);
   final String db;
   final String label;
   final Color color;
-  static TicketStatus parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => received);
+  static TicketStatus parse(String? v) =>
+      v == 'received' ? received : values.firstWhere((e) => e.db == v, orElse: () => received);
 }
 
+enum TicketPriority {
+  low('low', 'منخفضة'),
+  medium('medium', 'متوسطة'),
+  high('high', 'عالية'),
+  critical('critical', 'حرجة');
 
+  const TicketPriority(this.db, this.label);
+  final String db;
+  final String label;
+  static TicketPriority parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => medium);
+}
+
+/// A support ticket (server `tickets`). The number is assigned by the server;
+/// a ticket created offline shows "جديد" until it is synced.
 class Ticket implements Entity {
   Ticket({
     required this.id,
-    this.code,
+    this.number,
     this.employeeId,
-    required this.employeeName,
     required this.branch,
     required this.category,
-    this.device = '',
+    this.assetId,
     required this.description,
     this.status = TicketStatus.received,
+    this.priority = TicketPriority.medium,
+    this.source = 'it_app',
     this.assignedTo,
+    this.reporterPhone,
     required this.createdAt,
     this.resolvedAt,
+    this.resolutionNotes = '',
   });
 
   @override
   final String id;
-  final String? code;
+  final int? number;
   final String? employeeId;
-  final String employeeName;
   final String branch;
-  final String category;
-  final String device;
+  final String category; // lookup ticket_category
+  final String? assetId;
   final String description;
   final TicketStatus status;
-  final String? assignedTo;
+  final TicketPriority priority;
+  final String source;
+  final String? assignedTo; // it_users.id
+  final String? reporterPhone;
   final DateTime createdAt;
   final DateTime? resolvedAt;
+  final String resolutionNotes;
 
-  bool get isOpen => status != TicketStatus.resolved;
+  String get code => number == null ? 'جديد' : 'TCK-$number';
+  String get categoryLabel => OrgData.label('ticket_category', category);
+  String get employeeName {
+    final e = employeeId == null ? null : OrgData.store.get('employees', employeeId!);
+    return (e?['full_name_ar'] as String?) ?? reporterPhone ?? '-';
+  }
+
+  String get device {
+    final a = assetId == null ? null : OrgData.store.get('assets', assetId!);
+    return a == null ? '' : '${a['model'] ?? ''}';
+  }
+
+  bool get isOpen => const {TicketStatus.received, TicketStatus.inProgress, TicketStatus.waitingUser}.contains(status);
 
   factory Ticket.fromJson(Map<String, dynamic> j) => Ticket(
         id: s(j, 'id'),
-        code: sn(j, 'code'),
+        number: (j['ticket_number'] as num?)?.toInt(),
         employeeId: sn(j, 'employee_id'),
-        employeeName: s(j, 'employee_name'),
-        branch: s(j, 'branch', 'MAIN'),
-        category: s(j, 'category'),
-        device: s(j, 'device'),
+        branch: OrgData.siteCodeOf(sn(j, 'site_id')),
+        category: s(j, 'category', 'other'),
+        assetId: sn(j, 'asset_id'),
         description: s(j, 'description'),
         status: TicketStatus.parse(sn(j, 'status')),
-        assignedTo: sn(j, 'assigned_to'),
+        priority: TicketPriority.parse(sn(j, 'priority')),
+        source: s(j, 'source_channel', 'it_app'),
+        assignedTo: sn(j, 'assigned_it_user_id'),
+        reporterPhone: sn(j, 'reporter_phone'),
         createdAt: dt(j, 'created_at') ?? DateTime.now(),
         resolvedAt: dt(j, 'resolved_at'),
+        resolutionNotes: s(j, 'resolution_notes'),
       );
 
   @override
   Map<String, dynamic> toJson() => {
         'id': id,
-        'code': code,
+        if (number != null) 'ticket_number': number,
         'employee_id': employeeId,
-        'employee_name': employeeName,
-        'branch': branch,
+        'site_id': OrgData.siteIdOf(branch),
         'category': category,
-        'device': device,
+        'asset_id': assetId,
         'description': description,
         'status': status.db,
-        'assigned_to': assignedTo,
+        'priority': priority.db,
+        'source_channel': source,
+        'assigned_it_user_id': assignedTo,
+        if (reporterPhone != null) 'reporter_phone': reporterPhone,
         'created_at': createdAt.toUtc().toIso8601String(),
         'resolved_at': resolvedAt?.toUtc().toIso8601String(),
+        'resolution_notes': resolutionNotes.isEmpty ? null : resolutionNotes,
       };
 
-  Ticket withStatus(TicketStatus st) => Ticket.fromJson(toJson()
-    ..['status'] = st.db
-    ..['resolved_at'] = st == TicketStatus.resolved ? DateTime.now().toUtc().toIso8601String() : null);
+  Ticket withStatus(TicketStatus st) => Ticket.fromJson({
+        ...toJson(),
+        'status': st.db,
+        'resolved_at': st == TicketStatus.resolved || st == TicketStatus.closed
+            ? (resolvedAt ?? DateTime.now()).toUtc().toIso8601String()
+            : null,
+      });
 }

@@ -1,7 +1,7 @@
 import 'rbac.dart';
 
 class AppUser {
-  const AppUser({required this.id, required this.name, required this.role, this.branch, this.email});
+  const AppUser({required this.id, required this.name, required this.role, this.branch, this.email, this.permissions});
 
   final String id;
   final String name;
@@ -11,5 +11,9 @@ class AppUser {
   final String? branch;
   final String? email;
 
-  bool can(Permission p) => role.can(p);
+  /// Effective permissions from the server (role defaults + the manager's
+  /// per-person grants/revocations). Null: use the role defaults.
+  final Set<Permission>? permissions;
+
+  bool can(Permission p) => permissions?.contains(p) ?? role.can(p);
 }
