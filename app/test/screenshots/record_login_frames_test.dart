@@ -1,5 +1,5 @@
 // Records frames of the interactive sign-in screen (for a demo GIF).
-// Run: flutter test tool/record_login_frames_test.dart --tags screenshots
+// Run: flutter test test/screenshots/record_login_frames_test.dart --tags screenshots
 @Tags(['screenshots'])
 library;
 
@@ -18,6 +18,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:it_ops_hub/app.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
+import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
 import 'package:it_ops_hub/core/storage/local_store_native.dart';
@@ -88,6 +89,18 @@ void main() {
       await tester.sendEventToBinding(PointerDownEvent(position: p, kind: PointerDeviceKind.mouse));
       await tester.sendEventToBinding(PointerUpEvent(position: p, kind: PointerDeviceKind.mouse));
       for (var i = 0; i < 14; i++) {
+        await frame();
+      }
+      // 3b. Hover the computer, then press it: it boots and the sign-in box appears.
+      final pc = tester.getCenter(find.byType(ComputerButton));
+      for (var i = 1; i <= 6; i++) {
+        await mouse.moveTo(Offset.lerp(p, pc, i / 6)!);
+        await frame();
+      }
+      await tester.sendEventToBinding(PointerDownEvent(position: pc, kind: PointerDeviceKind.mouse));
+      await frame();
+      await tester.sendEventToBinding(PointerUpEvent(position: pc, kind: PointerDeviceKind.mouse));
+      for (var i = 0; i < 22; i++) {
         await frame();
       }
       // 4. Typing the PIN: every key sends a pulse.

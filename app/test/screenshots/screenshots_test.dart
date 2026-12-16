@@ -15,6 +15,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:it_ops_hub/app.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
+import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
@@ -86,6 +87,8 @@ void main() {
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(ComputerButton));
+      await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_empty_setup.png'));
 
       await tester.runAsync(() async {
@@ -126,6 +129,15 @@ void main() {
       await mouse.addPointer(location: Offset(entry.value.width * 0.3, entry.value.height * 0.78));
       await mouse.moveTo(Offset(entry.value.width * 0.32, entry.value.height * 0.8));
       await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.byType(TextField), findsNothing, reason: 'sign-in box is hidden until the computer is pressed');
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_login_computer.png'));
+
+      // Press the computer: it boots and the sign-in box grows out of it.
+      await tester.tap(find.byType(ComputerButton));
+      for (var i = 0; i < 16; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(TextField), findsWidgets);
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_login.png'));
 
       // Wrong PIN: card shakes and shows the error.

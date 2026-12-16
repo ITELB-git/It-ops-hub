@@ -27,12 +27,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _backdrop = BackdropController();
   final _secretKey = GlobalKey();
   final _cardKey = GlobalKey();
+  final _computerKey = GlobalKey();
   String? _userId;
   bool _busy = false;
   bool _obscure = true;
   bool _capsLock = false;
   String? _error;
   int _shake = 0;
+  bool _revealed = false; // the sign-in box stays hidden until the computer is pressed
 
   static const _features = [
     'تتبّع الأجهزة والعهد لكل موظف',
@@ -162,7 +164,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           EnterFrom(
                             delay: 400,
                             dy: 40,
-                            child: PointerTilt(controller: _backdrop, maxTilt: 0.05, child: card),
+                            child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.05, child: card), 120),
                           ),
                           const SizedBox(height: 14),
                           _status(local != null),
@@ -251,7 +253,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               EnterFrom(
                                 delay: 300,
                                 dy: 40,
-                                child: PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card),
+                                child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card), 170),
                               ),
                               const SizedBox(height: 16),
                               _status(local != null),
@@ -268,6 +270,45 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ),
       ),
     );
+  }
+
+  /// Shows the computer until it is pressed, then the sign-in box grows out of it.
+  Widget _gate(Widget card, double computerSize) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 550),
+    reverseDuration: const Duration(milliseconds: 250),
+    switchInCurve: Curves.easeOutBack,
+    switchOutCurve: Curves.easeIn,
+    transitionBuilder: (child, a) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: child),
+    ),
+    child: _revealed
+        ? KeyedSubtree(key: const ValueKey('login-card'), child: card)
+        : KeyedSubtree(
+            key: const ValueKey('login-computer'),
+            child: ComputerButton(
+              key: _computerKey,
+              size: computerSize,
+              onPress: () => _pulseFrom(_computerKey, strength: 1.4),
+              onOpen: _open,
+            ),
+          ),
+  );
+
+  void _open() {
+    setState(() => _revealed = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _secretFocus.requestFocus();
+    });
+  }
+
+  void _close() {
+    _pulseFrom(_cardKey, strength: 0.8);
+    setState(() {
+      _revealed = false;
+      _error = null;
+    });
+    _secret.clear();
   }
 
   Widget _card(LocalAuthService? local, bool firstRun, List<Map<String, dynamic>> users) {
@@ -386,7 +427,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
               boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 40, offset: Offset(0, 18))],
             ),
-            child: AutofillGroup(child: body),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AutofillGroup(child: body),
+                PositionedDirectional(
+                  top: -10,
+                  end: -10,
+                  child: IconButton(
+                    tooltip: 'إخفاء',
+                    icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+                    onPressed: _close,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
