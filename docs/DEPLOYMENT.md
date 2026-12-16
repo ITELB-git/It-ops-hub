@@ -35,10 +35,10 @@ flutter build windows --dart-define=SUPABASE_URL=https://xxxx.supabase.co --dart
 ```
 
 ## 3) بناء نسخ التثبيت
-البناء في `.github/workflows/build.yml` **يدوي**: من GitHub ← Actions ← Build IT-Ops Hub ← Run workflow (أو بوسم إصدار `v1.0.0`). ينتج:
-- **Windows**: ملف تثبيت `IT-Ops-Hub-Setup-1.0.0.exe` (Inno Setup، بالعربية) + نسخة محمولة.
+البناء في `.github/workflows/build.yml` **يدوي**: من GitHub ← Actions ← Build ITMS ← Run workflow (أو بوسم إصدار `v1.0.0`). ينتج:
+- **Windows**: ملف تثبيت `ITMS-Setup-1.0.0.exe` (Inno Setup، بالعربية) + نسخة محمولة.
 - **Android**: `app-release.apk` للتثبيت المباشر و`app-release.aab` لمتجر Google Play.
-- **iOS** (متوقف حالياً، لإعادته احذف سطر `if: false` من مهمة ios): `IT-Ops-Hub-unsigned.ipa` — يحتاج توقيعاً بحساب Apple Developer (99$ سنوياً) ثم التوزيع عبر
+- **iOS** (متوقف حالياً، لإعادته احذف سطر `if: false` من مهمة ios): `ITMS-unsigned.ipa` — يحتاج توقيعاً بحساب Apple Developer (99$ سنوياً) ثم التوزيع عبر
   TestFlight أو Apple Business Manager. التثبيت على الآيفون غير ممكن بدون هذا الحساب (قيد من Apple).
 
 يمكن وضع `SUPABASE_URL` و`SUPABASE_ANON_KEY` في GitHub → Settings → Secrets لتخرج النسخ متصلة بالخادم.

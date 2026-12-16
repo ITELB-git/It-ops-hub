@@ -6,8 +6,8 @@ import 'core/config/app_config.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 
-class ItOpsHubApp extends ConsumerWidget {
-  const ItOpsHubApp({super.key});
+class ItmsApp extends ConsumerWidget {
+  const ItmsApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

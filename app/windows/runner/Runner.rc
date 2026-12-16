@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "IT-Ops Hub" "\0"
-            VALUE "FileDescription", "IT-Ops Hub" "\0"
+            VALUE "CompanyName", "ITMS" "\0"
+            VALUE "FileDescription", "ITMS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "it_ops_hub" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 IT-Ops Hub. All rights reserved." "\0"
-            VALUE "OriginalFilename", "it_ops_hub.exe" "\0"
-            VALUE "ProductName", "IT-Ops Hub" "\0"
+            VALUE "InternalName", "itms" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 ITMS. All rights reserved." "\0"
+            VALUE "OriginalFilename", "itms.exe" "\0"
+            VALUE "ProductName", "ITMS" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

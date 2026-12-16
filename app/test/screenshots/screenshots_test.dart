@@ -54,7 +54,7 @@ void main() {
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(() => c.read(sessionProvider.notifier)
           .signIn(LocalAuthService(store).users.single['id'] as String, '1234'));
-      await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItOpsHubApp()));
+      await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
       await tester.pumpAndSettle();
 
       final emp = store.all('employees').firstWhere((e) => e['code'] == 'EMP-03')['id'];
@@ -62,7 +62,7 @@ void main() {
         c.read(routerProvider).go(p);
         await tester.pumpAndSettle();
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
-        await expectLater(find.byType(ItOpsHubApp), matchesGoldenFile('out/${entry.key}_$name.png'));
+        await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }
     });
   }

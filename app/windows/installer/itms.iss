@@ -1,21 +1,21 @@
-; Inno Setup script — produces IT-Ops-Hub-Setup.exe
+; Inno Setup script — produces ITMS-Setup.exe
 ; Build after `flutter build windows --release`:
-;   ISCC.exe windows\installer\it_ops_hub.iss   (run from the app/ folder)
+;   ISCC.exe windows\installer\itms.iss   (run from the app/ folder)
 
-#define AppName "IT-Ops Hub"
+#define AppName "ITMS"
 #define AppVersion "1.0.0"
-#define AppPublisher "IT-Ops Hub"
-#define AppExe "it_ops_hub.exe"
+#define AppPublisher "ITMS"
+#define AppExe "itms.exe"
 
 [Setup]
 AppId={{6C1E7F0A-5B7B-4E44-9C8B-1F2B7E0C9A11}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={autopf}\IT-Ops Hub
+DefaultDirName={autopf}\ITMS
 DefaultGroupName={#AppName}
 OutputDir=..\..\build\windows\installer
-OutputBaseFilename=IT-Ops-Hub-Setup-{#AppVersion}
+OutputBaseFilename=ITMS-Setup-{#AppVersion}
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2

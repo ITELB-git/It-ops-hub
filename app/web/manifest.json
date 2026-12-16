@@ -1,6 +1,6 @@
 {
-    "name": "it_ops_hub",
-    "short_name": "it_ops_hub",
+    "name": "ITMS",
+    "short_name": "ITMS",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0F2942",

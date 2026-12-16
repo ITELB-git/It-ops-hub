@@ -1,4 +1,4 @@
-package com.itopshub.app
+package com.itms.app
 
 import io.flutter.embedding.android.FlutterActivity
 

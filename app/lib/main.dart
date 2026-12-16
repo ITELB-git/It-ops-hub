@@ -49,5 +49,5 @@ Future<void> main() async {
   await container.read(sessionProvider.notifier).restore();
   container.read(syncProvider.notifier).start(AppConfig.syncInterval);
 
-  runApp(UncontrolledProviderScope(container: container, child: const ItOpsHubApp()));
+  runApp(UncontrolledProviderScope(container: container, child: const ItmsApp()));
 }

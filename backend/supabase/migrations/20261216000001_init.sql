@@ -1,5 +1,5 @@
 -- =============================================================================
--- IT-Ops Hub — central database schema (PostgreSQL / Supabase)
+-- ITMS — central database schema (PostgreSQL / Supabase)
 -- Works on Supabase Cloud or a self-hosted Supabase (Docker) on the company server.
 -- =============================================================================
 

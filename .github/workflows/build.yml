@@ -1,6 +1,6 @@
-name: Build IT-Ops Hub
+name: Build ITMS
 
-# Manual builds only: GitHub → Actions → "Build IT-Ops Hub" → Run workflow,
+# Manual builds only: GitHub → Actions → "Build ITMS" → Run workflow,
 # or push a version tag such as v1.0.0.
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
       - run: flutter build appbundle --release ${{ env.DART_DEFINES }}
       - uses: actions/upload-artifact@v4
         with:
-          name: IT-Ops-Hub-Android
+          name: ITMS-Android
           path: |
             app/build/app/outputs/flutter-apk/app-release.apk
             app/build/app/outputs/bundle/release/app-release.aab
@@ -60,10 +60,10 @@ jobs:
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows\installer\it_ops_hub.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows\installer\itms.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: IT-Ops-Hub-Windows
+          name: ITMS-Windows
           path: |
             app/build/windows/installer/*.exe
             app/build/windows/x64/runner/Release/
@@ -86,8 +86,8 @@ jobs:
         run: |
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
-          cd build/ipa && zip -qr IT-Ops-Hub-unsigned.ipa Payload
+          cd build/ipa && zip -qr ITMS-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: IT-Ops-Hub-iOS-unsigned
-          path: app/build/ipa/IT-Ops-Hub-unsigned.ipa
+          name: ITMS-iOS-unsigned
+          path: app/build/ipa/ITMS-unsigned.ipa

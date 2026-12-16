@@ -31,7 +31,7 @@ void main() {
         await container.read(sessionProvider.notifier).signIn(LocalAuthService(store).users.single['id'] as String, '1234');
       });
 
-      await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ItOpsHubApp()));
+      await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ItmsApp()));
       await tester.pumpAndSettle();
       expect(find.text('لوحة القيادة'), findsWidgets);
 
