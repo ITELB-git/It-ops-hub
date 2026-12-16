@@ -24,6 +24,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _login = TextEditingController();
   final _secret = TextEditingController();
   final _secretFocus = FocusNode();
+  final _backdrop = BackdropController();
+  final _secretKey = GlobalKey();
+  final _cardKey = GlobalKey();
   String? _userId;
   bool _busy = false;
   bool _obscure = true;
@@ -51,6 +54,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     _login.dispose();
     _secret.dispose();
     _secretFocus.dispose();
+    _backdrop.dispose();
     super.dispose();
   }
 
@@ -60,6 +64,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return false;
   }
 
+  /// Sends a ripple through the background from the centre of [key]'s widget.
+  void _pulseFrom(GlobalKey key, {Color color = const Color(0xFF38BDF8), double strength = 1}) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    _backdrop.pulse(box.localToGlobal(box.size.center(Offset.zero)), color: color, strength: strength);
+  }
+
   Future<void> _submit() async {
     final auth = ref.read(authServiceProvider);
     final login = auth.isRemote ? _login.text.trim() : _userId;
@@ -67,6 +78,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _fail(auth.isRemote ? 'أدخل البريد الإلكتروني وكلمة المرور' : 'أدخل الرمز السري');
       return;
     }
+    _pulseFrom(_cardKey, strength: 1.3);
     setState(() {
       _busy = true;
       _error = null;
@@ -84,6 +96,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   void _fail(String message) {
     if (!mounted) return;
+    _pulseFrom(_cardKey, color: AppColors.rose, strength: 1.2);
     setState(() {
       _error = message;
       _shake++;
@@ -110,106 +123,148 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return Scaffold(
       backgroundColor: AppColors.navy,
       body: NetworkBackdrop(
+        controller: _backdrop,
         child: SafeArea(
-          child: LayoutBuilder(builder: (context, c) {
-            final wide = c.maxWidth >= 920;
-            final card = _card(local, firstRun, users);
-            if (!wide) {
-              return Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Column(children: [
-                      const OrbitingLogo(size: 64, child: AppLogo(size: 64)),
-                      const SizedBox(height: 6),
-                      const EnterFrom(
-                        delay: 150,
-                        child: Text(AppConfig.appName,
-                            style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2)),
-                      ),
-                      const EnterFrom(
-                          delay: 250, child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 13))),
-                      const SizedBox(height: 10),
-                      EnterFrom(
-                        delay: 300,
-                        child: SizedBox(
-                          height: 22,
-                          child: TypewriterText(_features, style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 13)),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      EnterFrom(delay: 400, dy: 40, child: card),
-                      const SizedBox(height: 14),
-                      _status(local != null),
-                    ]),
-                  ),
-                ),
-              );
-            }
-            return Row(children: [
-              Expanded(
-                flex: 6,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 64),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const OrbitingLogo(size: 84, child: AppLogo(size: 84)),
-                      const SizedBox(height: 12),
-                      const EnterFrom(
-                        delay: 150,
-                        child: Text(AppConfig.appName,
-                            style: TextStyle(color: Colors.white, fontSize: 56, fontWeight: FontWeight.w800, letterSpacing: 4, height: 1.1)),
-                      ),
-                      const EnterFrom(
-                          delay: 250, child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 20))),
-                      const SizedBox(height: 22),
-                      EnterFrom(
-                        delay: 350,
-                        child: SizedBox(
-                          height: 34,
-                          child: TypewriterText(_features,
-                              style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 20, fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                      const SizedBox(height: 26),
-                      EnterFrom(
-                        delay: 500,
-                        child: Wrap(spacing: 10, runSpacing: 10, children: [
-                          for (final (icon, label) in const [
-                            (Icons.devices_other_rounded, 'الأصول والعهد'),
-                            (Icons.support_agent_rounded, 'البلاغات'),
-                            (Icons.sim_card_rounded, 'الشرائح'),
-                            (Icons.verified_user_rounded, 'التراخيص'),
-                            (Icons.lock_rounded, 'خزنة كلمات المرور'),
-                          ])
-                            _FeatureChip(icon: icon, label: label),
-                        ]),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 5,
-                child: Center(
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final wide = c.maxWidth >= 920;
+              final card = _card(local, firstRun, users);
+              if (!wide) {
+                return Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 430),
-                      child: Column(children: [
-                        EnterFrom(delay: 300, dy: 40, child: card),
-                        const SizedBox(height: 16),
-                        _status(local != null),
-                      ]),
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Column(
+                        children: [
+                          const OrbitingLogo(size: 64, child: AppLogo(size: 64)),
+                          const SizedBox(height: 6),
+                          const EnterFrom(
+                            delay: 150,
+                            child: Text(
+                              AppConfig.appName,
+                              style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2),
+                            ),
+                          ),
+                          const EnterFrom(
+                            delay: 250,
+                            child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 13)),
+                          ),
+                          const SizedBox(height: 10),
+                          EnterFrom(
+                            delay: 300,
+                            child: SizedBox(
+                              height: 22,
+                              child: TypewriterText(_features, style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 13)),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          EnterFrom(
+                            delay: 400,
+                            dy: 40,
+                            child: PointerTilt(controller: _backdrop, maxTilt: 0.05, child: card),
+                          ),
+                          const SizedBox(height: 14),
+                          _status(local != null),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ]);
-          }),
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: PointerTilt(
+                      controller: _backdrop,
+                      maxTilt: 0,
+                      shift: -18,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 64),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const OrbitingLogo(size: 84, child: AppLogo(size: 84)),
+                            const SizedBox(height: 12),
+                            const EnterFrom(
+                              delay: 150,
+                              child: Text(
+                                AppConfig.appName,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 56,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 4,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                            const EnterFrom(
+                              delay: 250,
+                              child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 20)),
+                            ),
+                            const SizedBox(height: 22),
+                            EnterFrom(
+                              delay: 350,
+                              child: SizedBox(
+                                height: 34,
+                                child: TypewriterText(
+                                  _features,
+                                  style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 20, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 26),
+                            EnterFrom(
+                              delay: 500,
+                              child: Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  for (final (icon, label) in const [
+                                    (Icons.devices_other_rounded, 'الأصول والعهد'),
+                                    (Icons.support_agent_rounded, 'البلاغات'),
+                                    (Icons.sim_card_rounded, 'الشرائح'),
+                                    (Icons.verified_user_rounded, 'التراخيص'),
+                                    (Icons.lock_rounded, 'خزنة كلمات المرور'),
+                                  ])
+                                    _FeatureChip(icon: icon, label: label),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 5,
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(32),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 430),
+                          child: Column(
+                            children: [
+                              EnterFrom(
+                                delay: 300,
+                                dy: 40,
+                                child: PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card),
+                              ),
+                              const SizedBox(height: 16),
+                              _status(local != null),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -217,82 +272,107 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Widget _card(LocalAuthService? local, bool firstRun, List<Map<String, dynamic>> users) {
     final body = firstRun
-        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const _Heading(title: 'مرحبًا بك في ITMS', subtitle: 'الإعداد الأول: أنشئ حساب مدير تقنية المعلومات'),
-            const SizedBox(height: 16),
-            NewLocalUserForm(forceManager: true, onCreated: () => setState(() {})),
-          ])
-        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _Heading(title: _greeting, subtitle: 'سجّل الدخول للمتابعة'),
-            const SizedBox(height: 18),
-            if (local != null) ...[
-              const Text('اختر حسابك', style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final u in users)
-                  _UserChip(
-                    name: u['name'] as String,
-                    role: AppRole.parse(u['role'] as String?).arabicTitle,
-                    selected: u['id'] == _userId,
-                    onTap: () {
-                      setState(() {
-                        _userId = u['id'] as String;
-                        _error = null;
-                      });
-                      _secretFocus.requestFocus();
-                    },
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _Heading(title: 'مرحبًا بك في ITMS', subtitle: 'الإعداد الأول: أنشئ حساب مدير تقنية المعلومات'),
+              const SizedBox(height: 16),
+              NewLocalUserForm(forceManager: true, onCreated: () => setState(() {})),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Heading(title: _greeting, subtitle: 'سجّل الدخول للمتابعة'),
+              const SizedBox(height: 18),
+              if (local != null) ...[
+                const Text(
+                  'اختر حسابك',
+                  style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final u in users)
+                      _UserChip(
+                        name: u['name'] as String,
+                        role: AppRole.parse(u['role'] as String?).arabicTitle,
+                        selected: u['id'] == _userId,
+                        onTap: () {
+                          setState(() {
+                            _userId = u['id'] as String;
+                            _error = null;
+                          });
+                          _secretFocus.requestFocus();
+                          _pulseFrom(_secretKey, strength: 0.6);
+                        },
+                      ),
+                  ],
+                ),
+              ] else
+                TextField(
+                  controller: _login,
+                  onChanged: (_) => _pulseFrom(_cardKey, strength: 0.3),
+                  keyboardType: TextInputType.emailAddress,
+                  textDirection: TextDirection.ltr,
+                  autofillHints: const [AutofillHints.email],
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _secretFocus.requestFocus(),
+                  decoration: const InputDecoration(
+                    labelText: 'البريد الإلكتروني للعمل',
+                    hintText: 'name@company.com',
+                    prefixIcon: Icon(Icons.alternate_email_rounded),
                   ),
-              ]),
-            ] else
+                ),
+              const SizedBox(height: 14),
               TextField(
-                controller: _login,
-                keyboardType: TextInputType.emailAddress,
+                key: _secretKey,
+                controller: _secret,
+                focusNode: _secretFocus,
+                autofocus: local != null,
+                obscureText: _obscure,
                 textDirection: TextDirection.ltr,
-                autofillHints: const [AutofillHints.email],
-                textInputAction: TextInputAction.next,
-                onSubmitted: (_) => _secretFocus.requestFocus(),
-                decoration: const InputDecoration(
-                  labelText: 'البريد الإلكتروني للعمل',
-                  hintText: 'name@company.com',
-                  prefixIcon: Icon(Icons.alternate_email_rounded),
+                keyboardType: local != null ? TextInputType.number : TextInputType.visiblePassword,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) => _submit(),
+                onChanged: (_) {
+                  _pulseFrom(_secretKey, strength: 0.35);
+                  if (_error != null) setState(() => _error = null);
+                },
+                decoration: InputDecoration(
+                  labelText: local != null ? 'الرمز السري (PIN)' : 'كلمة المرور',
+                  prefixIcon: const Icon(Icons.key_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                    icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
                 ),
               ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _secret,
-              focusNode: _secretFocus,
-              autofocus: local != null,
-              obscureText: _obscure,
-              textDirection: TextDirection.ltr,
-              keyboardType: local != null ? TextInputType.number : TextInputType.visiblePassword,
-              autofillHints: const [AutofillHints.password],
-              onSubmitted: (_) => _submit(),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              decoration: InputDecoration(
-                labelText: local != null ? 'الرمز السري (PIN)' : 'كلمة المرور',
-                prefixIcon: const Icon(Icons.key_rounded),
-                suffixIcon: IconButton(
-                  tooltip: _obscure ? 'إظهار' : 'إخفاء',
-                  icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                  onPressed: () => setState(() => _obscure = !_obscure),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_capsLock)
+                      const _Note(
+                        icon: Icons.keyboard_capslock_rounded,
+                        text: 'زر الأحرف الكبيرة (Caps Lock) مفعّل',
+                        color: AppColors.amber,
+                      ),
+                    if (_error != null) _Note(icon: Icons.error_outline_rounded, text: _error!, color: AppColors.rose),
+                  ],
                 ),
               ),
-            ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (_capsLock)
-                  const _Note(icon: Icons.keyboard_capslock_rounded, text: 'زر الأحرف الكبيرة (Caps Lock) مفعّل', color: AppColors.amber),
-                if (_error != null) _Note(icon: Icons.error_outline_rounded, text: _error!, color: AppColors.rose),
-              ]),
-            ),
-            const SizedBox(height: 18),
-            _SignInButton(busy: _busy, onPressed: _submit),
-          ]);
+              const SizedBox(height: 18),
+              _SignInButton(busy: _busy, onPressed: _submit),
+            ],
+          );
 
     return Shake(
+      key: _cardKey,
       trigger: _shake,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
@@ -313,25 +393,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  Widget _status(bool standalone) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _PulseDot(color: standalone ? AppColors.amber : AppColors.emerald),
-        const SizedBox(width: 8),
-        Text(
-          standalone ? 'وضع مستقل: البيانات محفوظة على هذا الجهاز' : 'متصل بالخادم المركزي',
-          style: const TextStyle(color: Colors.white70, fontSize: 12),
-        ),
-      ]);
+  Widget _status(bool standalone) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      _PulseDot(color: standalone ? AppColors.amber : AppColors.emerald),
+      const SizedBox(width: 8),
+      Text(
+        standalone ? 'وضع مستقل: البيانات محفوظة على هذا الجهاز' : 'متصل بالخادم المركزي',
+        style: const TextStyle(color: Colors.white70, fontSize: 12),
+      ),
+    ],
+  );
 }
 
 class _Heading extends StatelessWidget {
   const _Heading({required this.title, required this.subtitle});
   final String title, subtitle;
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: AppColors.navy)),
-        const SizedBox(height: 2),
-        Text(subtitle, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-      ]);
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: AppColors.navy),
+      ),
+      const SizedBox(height: 2),
+      Text(subtitle, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+    ],
+  );
 }
 
 class _UserChip extends StatefulWidget {
@@ -364,30 +453,44 @@ class _UserChipState extends State<_UserChip> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: sel ? AppColors.sky : AppColors.border, width: sel ? 1.6 : 1),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: sel ? AppColors.sky : AppColors.navy, shape: BoxShape.circle),
-              child: Text(initial, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(width: 8),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy, fontSize: 13)),
-              Text(widget.role, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-            ]),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: sel
-                  ? const Padding(
-                      key: ValueKey(1),
-                      padding: EdgeInsetsDirectional.only(start: 6),
-                      child: Icon(Icons.check_circle_rounded, color: AppColors.sky, size: 18))
-                  : const SizedBox(key: ValueKey(0), width: 0),
-            ),
-          ]),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: sel ? AppColors.sky : AppColors.navy, shape: BoxShape.circle),
+                child: Text(
+                  initial,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy, fontSize: 13),
+                  ),
+                  Text(widget.role, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                ],
+              ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: sel
+                    ? const Padding(
+                        key: ValueKey(1),
+                        padding: EdgeInsetsDirectional.only(start: 6),
+                        child: Icon(Icons.check_circle_rounded, color: AppColors.sky, size: 18),
+                      )
+                    : const SizedBox(key: ValueKey(0), width: 0),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -401,17 +504,24 @@ class _Note extends StatelessWidget {
   final Color color;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
-          child: Row(children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700))),
-          ]),
-        ),
-      );
+    padding: const EdgeInsets.only(top: 10),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SignInButton extends StatefulWidget {
@@ -426,48 +536,57 @@ class _SignInButtonState extends State<_SignInButton> {
   bool _hover = false;
   @override
   Widget build(BuildContext context) => MouseRegion(
-        cursor: widget.busy ? SystemMouseCursors.basic : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          onTap: widget.busy ? null : widget.onPressed,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            height: 50,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              gradient: LinearGradient(
-                colors: _hover ? const [AppColors.sky, Color(0xFF0369A1)] : const [AppColors.navy, Color(0xFF16406A)],
-              ),
-              boxShadow: [
-                BoxShadow(
-                    color: (_hover ? AppColors.sky : AppColors.navy).withValues(alpha: _hover ? 0.35 : 0.18),
-                    blurRadius: _hover ? 18 : 12,
-                    offset: const Offset(0, 4)),
-              ],
-            ),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: widget.busy
-                  ? const SizedBox(
-                      key: ValueKey('busy'),
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                  : Row(key: const ValueKey('idle'), mainAxisSize: MainAxisSize.min, children: [
-                      const Text('دخول', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                      const SizedBox(width: 8),
-                      AnimatedSlide(
-                        duration: const Duration(milliseconds: 220),
-                        offset: Offset(_hover ? -0.25 : 0, 0),
-                        child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
-                      ),
-                    ]),
-            ),
+    cursor: widget.busy ? SystemMouseCursors.basic : SystemMouseCursors.click,
+    onEnter: (_) => setState(() => _hover = true),
+    onExit: (_) => setState(() => _hover = false),
+    child: GestureDetector(
+      onTap: widget.busy ? null : widget.onPressed,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        height: 50,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            colors: _hover ? const [AppColors.sky, Color(0xFF0369A1)] : const [AppColors.navy, Color(0xFF16406A)],
           ),
+          boxShadow: [
+            BoxShadow(
+              color: (_hover ? AppColors.sky : AppColors.navy).withValues(alpha: _hover ? 0.35 : 0.18),
+              blurRadius: _hover ? 18 : 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
-      );
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: widget.busy
+              ? const SizedBox(
+                  key: ValueKey('busy'),
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                )
+              : Row(
+                  key: const ValueKey('idle'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'دخول',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                    ),
+                    const SizedBox(width: 8),
+                    AnimatedSlide(
+                      duration: const Duration(milliseconds: 220),
+                      offset: Offset(_hover ? -0.25 : 0, 0),
+                      child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _FeatureChip extends StatelessWidget {
@@ -476,18 +595,24 @@ class _FeatureChip extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: const Color(0x5538BDF8)),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(30),
+      border: Border.all(color: const Color(0x5538BDF8)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFF7DD3FC)),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 18, color: const Color(0xFF7DD3FC)),
-          const SizedBox(width: 8),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-        ]),
-      );
+      ],
+    ),
+  );
 }
 
 class _PulseDot extends StatefulWidget {
@@ -516,18 +641,28 @@ class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 18,
-        height: 18,
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (_, _) => Stack(alignment: Alignment.center, children: [
-            Container(
-              width: 8 + 10 * _c.value,
-              height: 8 + 10 * _c.value,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color.withValues(alpha: 0.4 * (1 - _c.value))),
+    width: 18,
+    height: 18,
+    child: AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 8 + 10 * _c.value,
+            height: 8 + 10 * _c.value,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.color.withValues(alpha: 0.4 * (1 - _c.value)),
             ),
-            Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
-          ]),
-        ),
-      );
+          ),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color),
+          ),
+        ],
+      ),
+    ),
+  );
 }
