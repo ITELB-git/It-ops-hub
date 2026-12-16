@@ -5,16 +5,20 @@ import 'package:go_router/go_router.dart';
 import '../config/app_config.dart';
 import '../config/branches.dart';
 import '../di.dart';
+import '../security/rbac.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'app_logo.dart';
 
 class Destination {
-  const Destination(this.path, this.label, this.icon, {this.badge});
+  const Destination(this.path, this.label, this.icon, {this.badge, this.requires});
   final String path;
   final String label;
   final IconData icon;
   final int Function(WidgetRef ref)? badge;
+
+  /// Hidden from users without this permission.
+  final Permission? requires;
 }
 
 int _count<T>(AsyncValue<List<T>> v, [bool Function(T)? where]) =>
@@ -25,11 +29,20 @@ final destinations = <Destination>[
   Destination('/devices', 'الأجهزة والشبكات', Icons.dns_outlined, badge: (r) => _count(r.watch(devicesProvider))),
   Destination('/employees', 'الموظفون والعهد', Icons.badge_outlined, badge: (r) => _count(r.watch(employeesProvider))),
   Destination('/sims', 'الشرائح والاتصالات', Icons.sim_card_outlined, badge: (r) => _count(r.watch(simsProvider))),
-  Destination('/tickets', 'بلاغات الدعم الفني', Icons.confirmation_number_outlined,
-      badge: (r) => _count(r.watch(ticketsProvider), (t) => t.isOpen)),
-  Destination('/licenses', 'التراخيص والتجديدات', Icons.verified_outlined,
-      badge: (r) => _count(r.watch(licensesProvider), (l) => l.isUrgent)),
+  Destination(
+    '/tickets',
+    'بلاغات الدعم الفني',
+    Icons.confirmation_number_outlined,
+    badge: (r) => _count(r.watch(ticketsProvider), (t) => t.isOpen),
+  ),
+  Destination(
+    '/licenses',
+    'التراخيص والتجديدات',
+    Icons.verified_outlined,
+    badge: (r) => _count(r.watch(licensesProvider), (l) => l.isUrgent),
+  ),
   const Destination('/audit', 'سجل التدقيق', Icons.history_edu_outlined),
+  const Destination('/team', 'فريق IT والصلاحيات', Icons.admin_panel_settings_outlined, requires: Permission.manageUsers),
   const Destination('/settings', 'الإعدادات', Icons.settings_outlined),
 ];
 
@@ -49,25 +62,28 @@ class AdaptiveShell extends ConsumerWidget {
     final child = KeyedSubtree(key: ValueKey(ref.watch(orgVersionProvider)), child: this.child);
     if (isWide(context)) {
       return Scaffold(
-        body: Column(children: [
-          const _TopBar(),
-          Expanded(
-            child: Row(children: [
-              _Sidebar(selected: _index),
-              Expanded(child: child),
-            ]),
-          ),
-        ]),
+        body: Column(
+          children: [
+            const _TopBar(),
+            Expanded(
+              child: Row(
+                children: [
+                  _Sidebar(selected: _index),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
+          ],
+        ),
       );
     }
     const mobileTabs = [0, 1, 2, 4];
     final tabIndex = mobileTabs.indexOf(_index);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(destinations[_index].label),
-        actions: const [_SyncIndicator(), _BranchMenu(), SizedBox(width: 4)],
+      appBar: AppBar(title: Text(destinations[_index].label), actions: const [_SyncIndicator(), _BranchMenu(), SizedBox(width: 4)]),
+      drawer: Drawer(
+        child: SafeArea(child: _Sidebar(selected: _index, inDrawer: true)),
       ),
-      drawer: Drawer(child: SafeArea(child: _Sidebar(selected: _index, inDrawer: true))),
       body: child,
       bottomNavigationBar: NavigationBar(
         selectedIndex: tabIndex < 0 ? 0 : tabIndex,
@@ -75,10 +91,7 @@ class AdaptiveShell extends ConsumerWidget {
         onDestinationSelected: (i) => context.go(destinations[mobileTabs[i]].path),
         destinations: [
           for (final i in mobileTabs)
-            NavigationDestination(
-              icon: _badged(ref, destinations[i]),
-              label: destinations[i].label.split(' ').first,
-            ),
+            NavigationDestination(icon: _badged(ref, destinations[i]), label: destinations[i].label.split(' ').first),
         ],
       ),
     );
@@ -118,10 +131,11 @@ class _Sidebar extends ConsumerWidget {
             const Divider(),
           ],
           for (var i = 0; i < destinations.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: _NavItem(d: destinations[i], selected: i == selected, inDrawer: inDrawer),
-            ),
+            if (destinations[i].requires == null || (user?.can(destinations[i].requires!) ?? false))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: _NavItem(d: destinations[i], selected: i == selected, inDrawer: inDrawer),
+              ),
           if (inDrawer) ...[
             const Divider(),
             ListTile(
@@ -157,21 +171,30 @@ class _NavItem extends ConsumerWidget {
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          child: Row(children: [
-            Icon(d.icon, size: 20, color: fg),
-            const SizedBox(width: 10),
-            Expanded(child: Text(d.label, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 13))),
-            if (n != null && n > 0)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                decoration: BoxDecoration(
-                  color: selected ? Colors.white24 : AppColors.sky.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
+          child: Row(
+            children: [
+              Icon(d.icon, size: 20, color: fg),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  d.label,
+                  style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 13),
                 ),
-                child: Text('$n',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? Colors.white : AppColors.sky)),
               ),
-          ]),
+              if (n != null && n > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white24 : AppColors.sky.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$n',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selected ? Colors.white : AppColors.sky),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -187,30 +210,36 @@ class _TopBar extends ConsumerWidget {
     return Container(
       color: AppColors.navy,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(children: [
-        const AppLogoTitle(),
-        const Spacer(),
-        const _SyncIndicator(),
-        const SizedBox(width: 8),
-        const _BranchMenu(),
-        const SizedBox(width: 12),
-        if (user != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
-            child: Row(children: [
-              const Icon(Icons.shield_outlined, color: Colors.lightBlueAccent, size: 18),
-              const SizedBox(width: 6),
-              Text('${user.name} · ${user.role.title}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-            ]),
+      child: Row(
+        children: [
+          const AppLogoTitle(),
+          const Spacer(),
+          const _SyncIndicator(),
+          const SizedBox(width: 8),
+          const _BranchMenu(),
+          const SizedBox(width: 12),
+          if (user != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                children: [
+                  const Icon(Icons.shield_outlined, color: Colors.lightBlueAccent, size: 18),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${user.name} · ${user.role.title}',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          IconButton(
+            tooltip: 'تسجيل الخروج',
+            onPressed: () => ref.read(sessionProvider.notifier).signOut(),
+            icon: const Icon(Icons.logout, color: Colors.white70),
           ),
-        IconButton(
-          tooltip: 'تسجيل الخروج',
-          onPressed: () => ref.read(sessionProvider.notifier).signOut(),
-          icon: const Icon(Icons.logout, color: Colors.white70),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -233,13 +262,18 @@ class _BranchMenu extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.location_on_outlined, size: 18, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(isWide(context) ? Branches.label(current) : current,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-          if (!locked) const Icon(Icons.arrow_drop_down, color: Colors.white),
-        ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.location_on_outlined, size: 18, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              isWide(context) ? Branches.label(current) : current,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+            if (!locked) const Icon(Icons.arrow_drop_down, color: Colors.white),
+          ],
+        ),
       ),
     );
   }

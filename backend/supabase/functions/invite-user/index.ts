@@ -2,6 +2,7 @@
 //
 // POST { kind: "it_user",  email, full_name, role_code, allowed_site_ids? }   (needs users.manage)
 // POST { kind: "employee", employee_id }  -> invites the employee's e-mail to the staff app (needs employees.write)
+// POST { kind: "resend",   it_user_id }   -> sends the invitation again to an IT user who has not accepted it (needs users.manage)
 //
 // The database refuses e-mails outside org_settings.allowed_email_domains.
 import { HttpError, json, requirePerm, serve, serviceClient, str, userClient } from "../_shared/common.ts";
@@ -31,6 +32,12 @@ serve(async (req, body) => {
     const emp = await admin.from("employees").select("email").eq("id", str(body.employee_id, "employee_id")).single();
     if (emp.error || !emp.data.email) throw new HttpError(400, "employee has no e-mail");
     email = (emp.data.email as string).toLowerCase();
+  } else if (kind === "resend") {
+    await requirePerm(user, "users.manage");
+    const u = await admin.from("it_users").select("email, auth_subject_id").eq("id", str(body.it_user_id, "it_user_id")).is("deleted_at", null).single();
+    if (u.error) throw new HttpError(404, "IT user not found");
+    if (u.data.auth_subject_id) throw new HttpError(400, "the invitation was already accepted");
+    email = (u.data.email as string).toLowerCase();
   } else {
     throw new HttpError(400, `unknown kind ${kind}`);
   }
@@ -43,6 +50,6 @@ serve(async (req, body) => {
   const { data: linked, error } = await admin.rpc("link_account_by_email", { p_auth_subject: inv.data.user.id, p_email: email });
   if (error) throw new HttpError(400, error.message);
 
-  await user.rpc("audit_write", { p_action: "USER_INVITE", p_target_table: kind === "it_user" ? "it_users" : "employees", p_target_id: email, p_details: { kind } });
+  await user.rpc("audit_write", { p_action: "USER_INVITE", p_target_table: kind === "employee" ? "employees" : "it_users", p_target_id: email, p_details: { kind } });
   return json({ invited: email, linked });
 });

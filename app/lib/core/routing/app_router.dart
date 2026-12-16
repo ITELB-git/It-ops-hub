@@ -11,6 +11,7 @@ import '../../features/employees/employees_page.dart';
 import '../../features/licenses/licenses_page.dart';
 import '../../features/settings/settings_page.dart';
 import '../../features/sims/sims_page.dart';
+import '../../features/team/team_page.dart';
 import '../../features/tickets/tickets_page.dart';
 import '../di.dart';
 import '../layout/adaptive_shell.dart';
@@ -49,6 +50,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/tickets', pageBuilder: (_, _) => page(const TicketsPage())),
           GoRoute(path: '/licenses', pageBuilder: (_, _) => page(const LicensesPage())),
           GoRoute(path: '/audit', pageBuilder: (_, _) => page(const AuditPage())),
+          GoRoute(path: '/team', pageBuilder: (_, _) => page(const TeamPage())),
           GoRoute(path: '/settings', pageBuilder: (_, _) => page(const SettingsPage())),
         ],
       ),

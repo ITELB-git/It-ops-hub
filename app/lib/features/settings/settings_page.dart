@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/branches.dart';
@@ -13,6 +16,7 @@ import '../../core/sync/sync_api.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../team/application.dart' show OrgDomains;
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -88,7 +92,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ]),
         ],
       ]),
-      if (client == null && isManager) _LocalUsersSection(section: section),
+      if (isManager)
+        section('المستخدمون والصلاحيات', [
+          const Text('إضافة موظفي القسم وتحديد دور وصلاحيات كل واحد منهم.', style: TextStyle(fontSize: 13)),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              label: const Text('فتح شاشة فريق IT والصلاحيات'),
+              onPressed: () => context.go('/team'),
+            ),
+          ),
+        ]),
       if (isManager) _OrgSection(section: section),
       if (isManager && client == null)
         section('البيانات', [
@@ -133,52 +149,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 }
 
-class _LocalUsersSection extends ConsumerStatefulWidget {
-  const _LocalUsersSection({required this.section});
-  final Widget Function(String, List<Widget>) section;
-  @override
-  ConsumerState<_LocalUsersSection> createState() => _LocalUsersSectionState();
-}
-
-class _LocalUsersSectionState extends ConsumerState<_LocalUsersSection> {
-  @override
-  Widget build(BuildContext context) {
-    final auth = ref.watch(authServiceProvider) as LocalAuthService;
-    final me = ref.watch(sessionProvider);
-    return widget.section('مستخدمو هذا الجهاز', [
-      for (final u in auth.users)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.person_outline),
-          title: Text(u['name'] as String),
-          subtitle: Text('${AppRole.parse(u['role'] as String?).title} • ${Branches.label((u['branch'] ?? 'ALL') as String)}'),
-          trailing: u['id'] == me?.id
-              ? const Pill('أنت', color: AppColors.emerald)
-              : IconButton(
-                  icon: const Icon(Icons.delete_outline, color: AppColors.rose),
-                  onPressed: () {
-                    auth.deleteUser(u['id'] as String);
-                    ref.read(auditServiceProvider).log(me, 'حذف مستخدم', u['name'] as String);
-                    setState(() {});
-                  },
-                ),
-        ),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
-          icon: const Icon(Icons.person_add_alt),
-          label: const Text('إضافة مستخدم'),
-          onPressed: () async {
-            await showAdaptiveForm(context, title: 'إضافة مستخدم', builder: (_) => const NewLocalUserForm());
-            setState(() {});
-          },
-        ),
-      ),
-    ]);
-  }
-}
-
-/// Used both by Settings and by the first-run setup screen.
+/// Used by the team screen (standalone mode) and by the first-run setup screen.
 class NewLocalUserForm extends ConsumerStatefulWidget {
   const NewLocalUserForm({super.key, this.forceManager = false, this.onCreated});
   final bool forceManager;
@@ -264,6 +235,8 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
       text: OrgSettings.branches.entries.map((e) => '${e.key} = ${e.value}').join('\n'));
   late final _cats = TextEditingController(text: OrgSettings.ticketCategories.values.join('\n'));
   late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
+  late final _domains =
+      TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
 
   List<String> _lines(TextEditingController c) =>
       c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
@@ -279,16 +252,18 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     if (branches.isEmpty) return showToast(context, 'أضف فرعاً واحداً على الأقل', error: true);
     final cats = _lines(_cats);
     final sims = _lines(_sims);
+    final domains = OrgDomains.read(_domains.text);
     OrgSettings.orgName = _name.text.trim();
     final store = ref.read(storeProvider);
     OrgSettings.save(store);
+    store.setMeta(OrgDomains.metaKey, jsonEncode(domains));
     OrgData.saveSites(branches); // synced like any other table
     if (cats.isNotEmpty) OrgData.saveLookupLabels('ticket_category', cats);
     if (sims.isNotEmpty) OrgData.saveLookupLabels('sim_provider', sims);
     final client = ref.read(supabaseProvider);
     if (client != null) {
       try {
-        await client.from('org_settings').update({'org_name': OrgSettings.orgName}).eq('id', true);
+        await client.from('org_settings').update({'org_name': OrgSettings.orgName, 'allowed_email_domains': domains}).eq('id', true);
         await client.from('lookups').upsert([
           for (final r in [...OrgData.lookups('ticket_category', activeOnly: false), ...OrgData.lookups('sim_provider', activeOnly: false)])
             {for (final k in const ['list_code', 'code', 'label_ar', 'label_en', 'sort_order', 'is_active']) k: r[k]}
@@ -340,6 +315,17 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         minLines: 2,
         maxLines: 6,
         decoration: const InputDecoration(labelText: 'مشغلو الشرائح (شركات الاتصالات) — سطر لكل مشغل'),
+      ),
+      gap,
+      TextField(
+        controller: _domains,
+        minLines: 1,
+        maxLines: 4,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(
+          labelText: 'نطاقات بريد الجهة — سطر لكل نطاق',
+          helperText: 'مثال: company.com — لا تُنشأ حسابات إلا لبريد من هذه النطاقات',
+        ),
       ),
       gap,
       Align(

@@ -54,18 +54,31 @@ void main() {
       final store = SqliteLocalStore.memory();
       await tester.runAsync(() async {
         loadSampleData(store);
-        await LocalAuthService(store).createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
+        final auth = LocalAuthService(store);
+        await auth.createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
+        await auth.createUser(name: 'أخصائي شبكات تجريبي', role: AppRole.itSpecialist, branch: 'HQ', pin: '1234');
+        await auth.createUser(name: 'دعم فني تجريبي', role: AppRole.helpDesk, pin: '1234');
+        await auth.createUser(name: 'دعم فني موقوف', role: AppRole.helpDesk, pin: '1234');
+        String id(String n) => auth.users.firstWhere((u) => u['name'] == n)['id'] as String;
+        auth.setOverride(id('دعم فني تجريبي'), 'assets.write', true);
+        auth.setOverride(id('دعم فني تجريبي'), 'custody.write', true);
+        auth.setOverride(id('دعم فني تجريبي'), 'export.run', false);
+        auth.updateUser(id('دعم فني موقوف'), active: false);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(() => c.read(sessionProvider.notifier)
-          .signIn(LocalAuthService(store).users.single['id'] as String, '1234'));
+          .signIn(LocalAuthService(store).users.firstWhere((u) => u['role'] == 'it_manager')['id'] as String, '1234'));
       await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
       await tester.pumpAndSettle();
 
       final emp = store.all('employees').firstWhere((e) => e['emp_code'] == 'EMP-03')['id'];
-      for (final p in ['/dashboard', '/devices', '/employees', '/employees/$emp', '/tickets', '/licenses']) {
+      for (final p in ['/dashboard', '/devices', '/employees', '/employees/$emp', '/tickets', '/licenses', '/team']) {
         c.read(routerProvider).go(p);
         await tester.pumpAndSettle();
+        if (p == '/team' && entry.key == 'desktop') {
+          await tester.tap(find.text('دعم فني تجريبي').first);
+          await tester.pumpAndSettle();
+        }
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }

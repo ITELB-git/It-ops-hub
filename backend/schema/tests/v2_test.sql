@@ -142,3 +142,31 @@ select jsonb_path_query(sync_push('tickets', '[{"id":"d0000000-0000-0000-0000-00
 select sync_push('vault_secrets', '[]');
 select my_profile()->>'role', jsonb_array_length(my_profile()->'permissions') > 0;
 reset role;
+
+\echo '== 23 team guards'
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+select jsonb_array_length(team_list()) as team_size, team_list()->0->>'role' as first_role;
+select (select x->'overrides' from jsonb_array_elements(team_list()) x where x->>'email'='desk@example.org') as desk_overrides;
+\echo '   manager demotes himself (expect ERROR)'
+update it_users set role_id = (select id from roles where code='it_help_desk') where username='mgr';
+\echo '   manager deactivates help desk (ok), then re-activates'
+update it_users set is_active = false where username='desk' returning username, is_active;
+update it_users set is_active = true where username='desk' returning username, is_active;
+\echo '   manager gives the specialist users.manage'
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'grant' from it_users u, permissions p where u.username='spec' and p.action_code='users.manage';
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+\echo '   specialist promotes help desk to manager (expect ERROR)'
+update it_users set role_id = (select id from roles where code='it_manager') where username='desk';
+\echo '   specialist edits the manager (expect ERROR)'
+update it_users set full_name = 'x' where username='mgr';
+\echo '   specialist grants vault.reveal he does not hold (expect ERROR)'
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'grant' from it_users u, permissions p where u.username='desk' and p.action_code='vault.reveal';
+\echo '   specialist grants tickets.delete? he does not hold it (expect ERROR); grants export.run he holds (ok)'
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'grant' from it_users u, permissions p where u.username='desk' and p.action_code='tickets.delete';
+insert into it_user_permissions (it_user_id, permission_id, effect) select u.id, p.id, 'revoke' from it_users u, permissions p where u.username='desk' and p.action_code='export.run' returning effect;
+reset role;
+select set_config('request.jwt.claim.sub','',false);
+\echo '   removing the last active manager (expect ERROR)'
+update it_users set is_active = false where username='mgr';
+select count(*) as managers from it_users u join roles r on r.id=u.role_id where r.code='it_manager' and u.is_active;

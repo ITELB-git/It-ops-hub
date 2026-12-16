@@ -1,3 +1,5 @@
+import 'permission_catalog.dart';
+
 /// Role based access control. The same matrix is enforced on the server by
 /// PostgreSQL Row Level Security (see backend/supabase/migrations).
 enum AppRole {
@@ -42,22 +44,9 @@ enum Permission {
   }
 }
 
-const Map<AppRole, Set<Permission>> _matrix = {
-  AppRole.itManager: {...Permission.values},
-  AppRole.itSpecialist: {
-    Permission.writeSecrets,
-    Permission.editAssets,
-    Permission.toggleSimStatus,
-    Permission.editEmployees,
-    Permission.workTickets,
-  },
-  AppRole.helpDesk: {
-    Permission.workTickets,
-  },
-};
-
 extension RoleCan on AppRole {
-  bool can(Permission p) => _matrix[this]!.contains(p);
+  /// Role default (no personal grants/revocations).
+  bool can(Permission p) => PermissionCatalog.roleDefaults(this).contains(p.code);
 }
 
 /// Thrown when the current user lacks a permission.

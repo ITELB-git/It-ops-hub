@@ -1,7 +1,8 @@
 # ITMS database schema v2
 
 The unified schema (7 modules) lives in `backend/supabase/migrations/20261217000001_itms_schema.sql`;
-grants, `my_profile`, `sync_push` and Storage buckets are in `20261217000002_itms_api.sql`.
+grants, `my_profile`, `sync_push` and Storage buckets are in `20261217000002_itms_api.sql`;
+team safety rules and `team_list()` are in `20261217000003_team_guards.sql`.
 The app is wired to it (see `docs/API.md`). The first schema (`20261216000001_init.sql`) was removed.
 
 ## What changed from the first proposal

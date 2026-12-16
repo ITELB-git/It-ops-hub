@@ -33,11 +33,15 @@
    ```sql
    select link_account_by_email((select id from auth.users where email = 'manager@company.com'), 'manager@company.com');
    ```
-   بعد ذلك يضيف المدير بقية الموظفين من داخل البرنامج (دعوة ببريد الجهة)، ويحدد صلاحيات كل واحد.
-4. في التطبيق: الإعدادات ← الخادم المركزي ← ضع `Project URL` و`anon/publishable key` ثم أعد تشغيل التطبيق.
+   بعد ذلك يضيف المدير بقية الموظفين من شاشة «فريق IT والصلاحيات» (دعوة ببريد الجهة)، ويحدد دور وفروع وصلاحيات كل واحد.
+   ويمكن أيضاً ضبط نطاقات البريد من الإعدادات ← إعدادات الجهة.
+4. أول دخول للموظف المدعو يكون من زر «أول دخول / نسيت كلمة المرور» في شاشة الدخول: يصله رمز على بريده ثم يختار كلمة مروره.
+   لذلك عدّل قالب البريد في Supabase (Authentication ← Email Templates ← Magic Link) ليحتوي على الرمز `{{ .Token }}`، مثلاً:
+   `رمز الدخول إلى ITMS: {{ .Token }}`. ويُفضّل إيقاف التسجيل الذاتي (Authentication ← Sign In / Providers ← Allow new users to sign up = Off).
+5. في التطبيق: الإعدادات ← الخادم المركزي ← ضع `Project URL` و`anon/publishable key` ثم أعد تشغيل التطبيق.
    لنقل البيانات الحالية من جهاز إلى الخادم: الإعدادات ← «رفع كل البيانات المحلية إلى الخادم».
 
-بديلاً عن الخطوة 4 يمكن بناء نسخ متصلة مسبقاً:
+بديلاً عن الخطوة 5 يمكن بناء نسخ متصلة مسبقاً:
 ```bash
 flutter build windows --dart-define=SUPABASE_URL=https://xxxx.supabase.co --dart-define=SUPABASE_ANON_KEY=xxxx
 ```

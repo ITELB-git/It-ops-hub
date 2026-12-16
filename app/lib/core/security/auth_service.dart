@@ -8,6 +8,7 @@ import '../org/org_data.dart';
 import '../storage/local_store.dart';
 import '../storage/repository.dart';
 import 'app_user.dart';
+import 'permission_catalog.dart';
 import 'rbac.dart';
 
 /// Signs users in.
@@ -60,8 +61,48 @@ class LocalAuthService implements AuthService {
 
   void deleteUser(String id) => _store.hardDelete(table, id);
 
-  AppUser _toUser(Map<String, dynamic> r) =>
-      AppUser(id: r['id'] as String, name: r['name'] as String, role: AppRole.parse(r['role'] as String?), branch: r['branch'] as String?);
+  /// Branch codes a local user may work in (null = all).
+  static List<String>? sitesOf(Map<String, dynamic> r) {
+    final s = r['sites'];
+    if (s is List) return s.isEmpty ? null : s.cast<String>();
+    return r['branch'] == null ? null : [r['branch'] as String];
+  }
+
+  static Map<String, bool> overridesOf(Map<String, dynamic> r) =>
+      Map<String, bool>.from((r['overrides'] as Map?) ?? const {});
+
+  /// Role, branches and active flag (personal permissions: [setOverride]).
+  void updateUser(String id, {AppRole? role, List<String>? sites, bool setSites = false, bool? active}) {
+    final r = Map<String, dynamic>.from(_store.get(table, id)!);
+    if (role != null) r['role'] = role.db;
+    if (setSites) {
+      r['sites'] = sites ?? const <String>[];
+      r['branch'] = sites != null && sites.length == 1 ? sites.single : null;
+    }
+    if (active != null) r['active'] = active;
+    _store.put(table, r, dirty: false);
+  }
+
+  /// Personal grant (true) / revoke (false) over the role default; null removes it.
+  void setOverride(String id, String code, bool? granted) {
+    final r = Map<String, dynamic>.from(_store.get(table, id)!);
+    final o = overridesOf(r);
+    granted == null ? o.remove(code) : o[code] = granted;
+    r['overrides'] = o;
+    _store.put(table, r, dirty: false);
+  }
+
+  AppUser _toUser(Map<String, dynamic> r) {
+    final role = AppRole.parse(r['role'] as String?);
+    final sites = sitesOf(r);
+    return AppUser(
+      id: r['id'] as String,
+      name: r['name'] as String,
+      role: role,
+      branch: sites != null && sites.length == 1 ? sites.single : null,
+      codes: PermissionCatalog.effective(role, overridesOf(r)),
+    );
+  }
 
   @override
   Future<AppUser?> restore() async => null; // always ask for the PIN on start
@@ -72,6 +113,7 @@ class LocalAuthService implements AuthService {
     if (r == null) throw AccessDenied('المستخدم غير موجود');
     final h = await _hash(secret, base64Decode(r['salt'] as String));
     if (h != r['hash']) throw AccessDenied('الرمز السري غير صحيح');
+    if (r['active'] == false) throw AccessDenied('هذا الحساب موقوف. راجع مدير تقنية المعلومات.');
     return _toUser(r);
   }
 
@@ -98,7 +140,7 @@ class RemoteAuthService implements AuthService {
       role: AppRole.parse(p['role'] as String?),
       branch: sites != null && sites.length == 1 ? OrgData.siteCodeOf(sites.single) : null,
       email: u.email,
-      permissions: Permission.fromCodes(List<String>.from((p['permissions'] ?? const []) as List)),
+      codes: Set<String>.from((p['permissions'] ?? const []) as List),
     );
   }
 

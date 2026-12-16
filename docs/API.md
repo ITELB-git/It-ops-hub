@@ -15,6 +15,7 @@ The `service_role` key is never placed in the app.
 |---|---|
 | `backend/supabase/migrations/20261217000001_itms_schema.sql` | Schema v2: tables, lookups, sync columns, triggers, RLS, audit, vault metadata, `sync_pull` |
 | `backend/supabase/migrations/20261217000002_itms_api.sql` | Grants, `my_profile`, `sync_push`, and Storage buckets with their policies |
+| `backend/supabase/migrations/20261217000003_team_guards.sql` | Team safety rules (triggers) and `team_list()` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 
@@ -27,6 +28,15 @@ The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 - Role defaults live in `role_permissions`.
   The IT manager can grant or revoke a single permission for one person in `it_user_permissions`.
   Nobody can change their own permissions, and every change is audited.
+- Team rules, enforced by triggers on `it_users` and `it_user_permissions` (and checked first in the app):
+  - nobody changes their own role, branches or active flag, or deletes themselves;
+  - nobody gives a role above their own, or edits someone ranked above them;
+  - nobody grants a permission they do not hold;
+  - at least one active IT manager always remains.
+- The manager's screen edits `it_users` (role_id, allowed_site_ids, is_active, with `row_version`) and
+  `it_user_permissions` (upsert = grant/revoke, delete = back to the role default) directly through PostgREST.
+- First sign-in and forgotten password: `auth.signInWithOtp(shouldCreateUser: false)`, then `verifyOTP(type: email)`,
+  then `updateUser(password)`. The Magic Link e-mail template must contain `{{ .Token }}`.
 
 ## Sync protocol
 Synced tables, in the order they are pushed:
@@ -68,6 +78,7 @@ Every synced row has four sync columns:
 |---|---|---|
 | `my_profile()` | Profile and permissions of the signed-in user | any signed-in user |
 | `my_permissions()` | Permission codes only | any signed-in user |
+| `team_list()` | Team members with role, branches, state, invitation accepted, personal overrides | IT staff (RLS) |
 | `sync_pull(table, since, after_id, limit)` | Changes since the cursor | per RLS |
 | `sync_push(table, rows)` | Insert or update with conflict detection | per RLS |
 | `audit_write(action, target_table, target_id, details)` | Append to the audit log | any signed-in user (actor taken from the token) |
@@ -81,7 +92,7 @@ Views: `vault_secrets_meta` (secret labels without values) and `v_licenses` (com
 | Function | Request | Secrets (Supabase → Edge Functions → Secrets) |
 |---|---|---|
 | `vault` | `{action:'put', target_type, target_id, label, username?, value}` stores a secret encrypted with AES-256-GCM. `{action:'reveal', secret_id}` returns `{value}` after `vault_authorize_reveal`. | `VAULT_KEY_ID` (e.g. `k1`), `VAULT_KEY_k1` (32 random bytes, base64). Several keys can live side by side for rotation. |
-| `invite-user` | `{kind:'it_user', email, full_name, role_code, allowed_site_ids?}` needs `users.manage`. `{kind:'employee', employee_id}` needs `employees.write`. | `ITMS_INVITE_REDIRECT_URL` (optional) |
+| `invite-user` | `{kind:'it_user', email, full_name, role_code, allowed_site_ids?}` needs `users.manage`. `{kind:'employee', employee_id}` needs `employees.write`. `{kind:'resend', it_user_id}` re-sends a pending invitation (needs `users.manage`). | `ITMS_INVITE_REDIRECT_URL` (optional) |
 
 Both functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase provides automatically.
 

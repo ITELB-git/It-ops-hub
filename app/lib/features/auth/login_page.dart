@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/di.dart';
@@ -409,6 +410,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               ),
               const SizedBox(height: 18),
               _SignInButton(busy: _busy, onPressed: _submit),
+              if (local == null && ref.read(supabaseProvider) != null)
+                TextButton(
+                  onPressed: () async {
+                    final email = await showDialog<String>(
+                      context: context,
+                      builder: (_) => SetPasswordDialog(client: ref.read(supabaseProvider)!, email: _login.text.trim()),
+                    );
+                    if (email != null && mounted) {
+                      _login.text = email;
+                      _secretFocus.requestFocus();
+                    }
+                  },
+                  child: const Text('أول دخول / نسيت كلمة المرور'),
+                ),
             ],
           );
 
@@ -720,4 +735,104 @@ class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixi
       ),
     ),
   );
+}
+
+/// First sign-in of an invited person, or a forgotten password: a one-time
+/// code is sent to the company e-mail, then the person chooses a password.
+/// (The Supabase e-mail template must include {{ .Token }}; see docs/DEPLOYMENT.md.)
+class SetPasswordDialog extends StatefulWidget {
+  const SetPasswordDialog({super.key, required this.client, this.email = ''});
+  final SupabaseClient client;
+  final String email;
+  @override
+  State<SetPasswordDialog> createState() => _SetPasswordDialogState();
+}
+
+class _SetPasswordDialogState extends State<SetPasswordDialog> {
+  late final _email = TextEditingController(text: widget.email);
+  final _code = TextEditingController();
+  final _pass = TextEditingController();
+  final _pass2 = TextEditingController();
+  bool _sent = false;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _step(Future<void> Function() f) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await f();
+    } on AuthException catch (e) {
+      _error = e.message.contains('Signups not allowed') || e.message.contains('not found')
+          ? 'هذا البريد غير مدعو. اطلب من مدير تقنية المعلومات إرسال دعوة.'
+          : (e.message.contains('expired') || e.message.contains('invalid') ? 'الرمز غير صحيح أو انتهت صلاحيته' : e.message);
+    } catch (e) {
+      _error = '$e';
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _send() => _step(() async {
+        final e = _email.text.trim().toLowerCase();
+        if (!e.contains('@')) throw 'أدخل بريد العمل';
+        await widget.client.auth.signInWithOtp(email: e, shouldCreateUser: false);
+        _sent = true;
+      });
+
+  Future<void> _confirm() => _step(() async {
+        if (_pass.text.length < 8) throw 'كلمة المرور 8 أحرف على الأقل';
+        if (_pass.text != _pass2.text) throw 'كلمتا المرور غير متطابقتين';
+        final e = _email.text.trim().toLowerCase();
+        await widget.client.auth.verifyOTP(type: OtpType.email, email: e, token: _code.text.trim());
+        await widget.client.auth.updateUser(UserAttributes(password: _pass.text));
+        await widget.client.auth.signOut();
+        if (mounted) Navigator.pop(context, e);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('أول دخول / نسيت كلمة المرور'),
+      content: SizedBox(
+        width: 380,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            controller: _email,
+            enabled: !_sent,
+            keyboardType: TextInputType.emailAddress,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(labelText: 'البريد الإلكتروني للعمل'),
+          ),
+          if (_sent) ...[
+            const SizedBox(height: 8),
+            const Text('أرسلنا رمزاً إلى بريدك. أدخله ثم اختر كلمة المرور.', style: TextStyle(fontSize: 12)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'الرمز المرسل إلى البريد'),
+            ),
+            const SizedBox(height: 8),
+            TextField(controller: _pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة')),
+            const SizedBox(height: 8),
+            TextField(controller: _pass2, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: AppColors.rose, fontWeight: FontWeight.w700)),
+          ],
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          onPressed: _busy ? null : (_sent ? _confirm : _send),
+          child: Text(_sent ? 'حفظ كلمة المرور' : 'إرسال الرمز'),
+        ),
+      ],
+    );
+  }
 }

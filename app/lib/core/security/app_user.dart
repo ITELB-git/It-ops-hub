@@ -1,7 +1,8 @@
+import 'permission_catalog.dart';
 import 'rbac.dart';
 
 class AppUser {
-  const AppUser({required this.id, required this.name, required this.role, this.branch, this.email, this.permissions});
+  const AppUser({required this.id, required this.name, required this.role, this.branch, this.email, this.codes});
 
   final String id;
   final String name;
@@ -11,9 +12,12 @@ class AppUser {
   final String? branch;
   final String? email;
 
-  /// Effective permissions from the server (role defaults + the manager's
-  /// per-person grants/revocations). Null: use the role defaults.
-  final Set<Permission>? permissions;
+  /// Effective permission codes (role defaults + the manager's per-person
+  /// grants/revocations), e.g. `assets.write`. Null: use the role defaults.
+  final Set<String>? codes;
 
-  bool can(Permission p) => permissions?.contains(p) ?? role.can(p);
+  Set<String> get effectiveCodes => codes ?? PermissionCatalog.roleDefaults(role);
+
+  bool can(Permission p) => effectiveCodes.contains(p.code);
+  bool canCode(String code) => effectiveCodes.contains(code);
 }
