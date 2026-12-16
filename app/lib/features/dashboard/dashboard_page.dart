@@ -1,0 +1,279 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/config/branches.dart';
+import '../../core/di.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common.dart';
+import '../devices/domain.dart';
+import '../licenses/domain.dart';
+import '../sims/domain.dart';
+import '../tickets/domain.dart';
+
+class DashboardPage extends ConsumerWidget {
+  const DashboardPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final branch = ref.watch(branchFilterProvider);
+    final devices = (ref.watch(devicesProvider).value ?? const <Device>[]).where((d) => inBranch(branch, d.branch)).toList();
+    final sims = (ref.watch(simsProvider).value ?? const <Sim>[]).where((s) => inBranch(branch, s.branch)).toList();
+    final tickets = (ref.watch(ticketsProvider).value ?? const <Ticket>[]).where((t) => inBranch(branch, t.branch)).toList();
+    final licenses = [...(ref.watch(licensesProvider).value ?? const <License>[])]
+      ..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+
+    final assigned = devices.where((d) => !d.inWarehouse).length;
+    final warehouse = devices.length - assigned;
+    final activeSims = sims.where((s) => s.status == SimStatus.active).length;
+    final open = tickets.where((t) => t.isOpen).length;
+
+    final byCat = <String, int>{};
+    final byEmp = <String, int>{};
+    for (final t in tickets) {
+      byCat[t.category] = (byCat[t.category] ?? 0) + 1;
+      byEmp[t.employeeName] = (byEmp[t.employeeName] ?? 0) + 1;
+    }
+    MapEntry<String, int>? top(Map<String, int> m) =>
+        m.isEmpty ? null : m.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    final topIssue = top(byCat);
+    final topEmp = top(byEmp);
+
+    final kpis = [
+      KpiCard(label: 'أصول بعهدة الموظفين', value: '$assigned', icon: Icons.devices_other, sub: Branches.label(branch)),
+      KpiCard(label: 'أصول بالمخزن', value: '$warehouse', icon: Icons.inventory_2_outlined, color: AppColors.sky),
+      KpiCard(label: 'شرائح نشطة', value: '$activeSims', sub: 'من ${sims.length} شريحة', icon: Icons.sim_card, color: AppColors.emerald),
+      KpiCard(
+          label: 'بلاغات الدعم الفني',
+          value: '${tickets.length}',
+          sub: '$open مفتوحة / قيد المعالجة',
+          icon: Icons.support_agent,
+          color: AppColors.amber),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const PageHeader(title: 'لوحة القيادة', subtitle: 'نظرة شاملة على أصول وعهد وبلاغات تقنية المعلومات'),
+        LayoutBuilder(builder: (context, c) {
+          final cols = c.maxWidth > 1100 ? 4 : (c.maxWidth > 560 ? 2 : 1);
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            for (final k in kpis) SizedBox(width: (c.maxWidth - 12 * (cols - 1)) / cols, child: k),
+          ]);
+        }),
+        const SizedBox(height: 16),
+        LayoutBuilder(builder: (context, c) {
+          final wide = c.maxWidth > 900;
+          final assets = _Panel(
+            title: 'توزيع الأصول حسب النوع',
+            child: SizedBox(height: 260, child: _AssetsChart(devices: devices)),
+          );
+          final tck = _Panel(
+            title: 'البلاغات حسب التصنيف',
+            child: SizedBox(height: 260, child: _TicketsDonut(byCat: byCat)),
+          );
+          return wide
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 3, child: assets),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: tck),
+                ])
+              : Column(children: [assets, const SizedBox(height: 12), tck]);
+        }),
+        const SizedBox(height: 12),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          _Insight(
+            icon: Icons.bug_report_outlined,
+            title: 'المشكلة الأكثر تكراراً',
+            value: topIssue?.key ?? '-',
+            sub: '${topIssue?.value ?? 0} بلاغات مسجلة',
+          ),
+          _Insight(
+            icon: Icons.person_search_outlined,
+            title: 'الموظف الأكثر إرسالاً للبلاغات',
+            value: topEmp?.key ?? '-',
+            sub: '${topEmp?.value ?? 0} بلاغات مرسلة',
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _Panel(
+          title: 'التراخيص والتجديدات القادمة',
+          trailing: TextButton(onPressed: () => context.go('/licenses'), child: const Text('عرض الكل')),
+          child: Column(children: [
+            for (final l in licenses.take(4)) _LicenseRow(l),
+            if (licenses.isEmpty) const EmptyState('لا توجد تراخيص مسجلة'),
+          ]),
+        ),
+      ],
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.title, required this.child, this.trailing});
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(
+                  child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15))),
+              ?trailing,
+            ]),
+            const SizedBox(height: 12),
+            child,
+          ]),
+        ),
+      );
+}
+
+class _Insight extends StatelessWidget {
+  const _Insight({required this.icon, required this.title, required this.value, required this.sub});
+  final IconData icon;
+  final String title;
+  final String value;
+  final String sub;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 380,
+        child: Card(
+          child: ListTile(
+            contentPadding: const EdgeInsets.all(14),
+            leading: CircleAvatar(backgroundColor: AppColors.navy, child: Icon(icon, color: Colors.white)),
+            title: Text(title, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(value, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 15)),
+              Text(sub, style: const TextStyle(fontSize: 11)),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _LicenseRow extends StatelessWidget {
+  const _LicenseRow(this.l);
+  final License l;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = l.isUrgent ? AppColors.rose : AppColors.emerald;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(l.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+          Pill(l.isExpired ? 'منتهي' : 'متبقي ${l.daysLeft} يوم', color: color),
+        ]),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+              value: l.remainingRatio.clamp(0.04, 1.0), minHeight: 8, color: color, backgroundColor: AppColors.border),
+        ),
+      ]),
+    );
+  }
+}
+
+class _AssetsChart extends StatelessWidget {
+  const _AssetsChart({required this.devices});
+  final List<Device> devices;
+
+  @override
+  Widget build(BuildContext context) {
+    final types = DeviceType.values;
+    final groups = <BarChartGroupData>[];
+    for (var i = 0; i < types.length; i++) {
+      final ofType = devices.where((d) => d.type == types[i]);
+      final a = ofType.where((d) => !d.inWarehouse).length.toDouble();
+      final w = ofType.where((d) => d.inWarehouse).length.toDouble();
+      groups.add(BarChartGroupData(x: i, barsSpace: 4, barRods: [
+        BarChartRodData(toY: a, color: AppColors.navy, width: 16, borderRadius: BorderRadius.circular(4)),
+        BarChartRodData(toY: w, color: AppColors.sky, width: 16, borderRadius: BorderRadius.circular(4)),
+      ]));
+    }
+    const short = ['شبكات', 'حواسيب', 'هواتف', 'طابعات'];
+    return Column(children: [
+      Expanded(
+        child: BarChart(BarChartData(
+          barGroups: groups,
+          gridData: const FlGridData(drawVerticalLine: false),
+          borderData: FlBorderData(show: false),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(),
+            rightTitles: const AxisTitles(),
+            leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 28, interval: 1)),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                getTitlesWidget: (v, meta) => SideTitleWidget(
+                  meta: meta,
+                  child: Text(short[v.toInt()], style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ),
+          ),
+        )),
+      ),
+      const SizedBox(height: 8),
+      const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        _Legend(AppColors.navy, 'بعهدة الموظفين'),
+        SizedBox(width: 16),
+        _Legend(AppColors.sky, 'بالمخزن'),
+      ]),
+    ]);
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend(this.color, this.text);
+  final Color color;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+        const SizedBox(width: 6),
+        Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+      ]);
+}
+
+class _TicketsDonut extends StatelessWidget {
+  const _TicketsDonut({required this.byCat});
+  final Map<String, int> byCat;
+
+  @override
+  Widget build(BuildContext context) {
+    const colors = [AppColors.navy, AppColors.sky, AppColors.amber, AppColors.emerald, AppColors.muted];
+    final entries = byCat.entries.toList();
+    if (entries.isEmpty) return const EmptyState('لا توجد بلاغات');
+    return Row(children: [
+      Expanded(
+        child: PieChart(PieChartData(
+          centerSpaceRadius: 48,
+          sectionsSpace: 2,
+          sections: [
+            for (var i = 0; i < entries.length; i++)
+              PieChartSectionData(
+                value: entries[i].value.toDouble(),
+                color: colors[i % colors.length],
+                title: '${entries[i].value}',
+                radius: 40,
+                titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+              ),
+          ],
+        )),
+      ),
+      Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (var i = 0; i < entries.length; i++)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: _Legend(colors[i % colors.length], entries[i].key)),
+      ]),
+    ]);
+  }
+}

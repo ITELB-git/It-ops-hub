@@ -1,0 +1,189 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/config/branches.dart';
+import '../../core/di.dart';
+import '../../core/security/rbac.dart';
+import '../../core/storage/repository.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/common.dart';
+import '../employees/domain.dart';
+import 'application.dart';
+import 'domain.dart';
+
+class SimsPage extends ConsumerStatefulWidget {
+  const SimsPage({super.key});
+  @override
+  ConsumerState<SimsPage> createState() => _SimsPageState();
+}
+
+class _SimsPageState extends ConsumerState<SimsPage> {
+  String _q = '';
+  String _prov = 'ALL';
+  String _status = 'ALL';
+
+  @override
+  Widget build(BuildContext context) {
+    final branch = ref.watch(branchFilterProvider);
+    final user = ref.watch(sessionProvider);
+    final all = ref.watch(simsProvider).value ?? const <Sim>[];
+    final list = all
+        .where((s) =>
+            inBranch(branch, s.branch) &&
+            (_prov == 'ALL' || s.provider == _prov) &&
+            (_status == 'ALL' || s.status.db == _status) &&
+            (_q.isEmpty || s.matches(_q)))
+        .toList()
+      ..sort((a, b) => (a.code ?? a.number).compareTo(b.code ?? b.number));
+    final canToggle = user?.can(Permission.toggleSimStatus) ?? false;
+
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      PageHeader(
+        title: 'الشرائح والاتصالات',
+        subtitle: 'شرائح زين وسوداني: الأرقام والباقات والمالك والحالة',
+        actions: [
+          if (user?.can(Permission.editAssets) ?? false)
+            FilledButton.icon(onPressed: () => _openForm(context), icon: const Icon(Icons.add), label: const Text('إضافة شريحة')),
+        ],
+      ),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        SearchField(hint: 'بحث بالرقم أو ICCID أو المالك', onChanged: (v) => setState(() => _q = v)),
+        Select<String>(
+          value: _prov,
+          items: {'ALL': 'جميع الشبكات', for (final p in simProviders) p: p},
+          onChanged: (v) => setState(() => _prov = v),
+        ),
+        Select<String>(
+          value: _status,
+          items: {'ALL': 'جميع الحالات', for (final s in SimStatus.values) s.db: s.label},
+          onChanged: (v) => setState(() => _status = v),
+        ),
+      ]),
+      const SizedBox(height: 16),
+      if (list.isEmpty) const EmptyState('لا توجد شرائح مطابقة'),
+      for (final s in list)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              leading: CircleAvatar(
+                backgroundColor: (s.provider == 'Zain' ? AppColors.emerald : AppColors.sky).withValues(alpha: 0.15),
+                child: Text(s.provider.characters.first,
+                    style: TextStyle(fontWeight: FontWeight.w800, color: s.provider == 'Zain' ? AppColors.emerald : AppColors.sky)),
+              ),
+              title: Text(s.number, textDirection: TextDirection.ltr, textAlign: TextAlign.start,
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${s.provider} • ${s.package}', style: const TextStyle(fontSize: 12)),
+                Text('المالك: ${s.owner} • ${s.branch} • ICCID: ${s.iccid}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              ]),
+              trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                Pill(s.status.label, color: s.status == SimStatus.active ? AppColors.emerald : AppColors.muted),
+                IconButton(
+                  tooltip: canToggle ? 'تبديل الحالة' : 'غير مسموح لصلاحيتك',
+                  icon: Icon(Icons.swap_horiz, color: canToggle ? AppColors.navy : AppColors.border),
+                  onPressed: () => runAction(context, () => ref.read(simActionsProvider).toggle(s), success: 'تم تحديث حالة الشريحة'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  void _openForm(BuildContext context) =>
+      showAdaptiveForm(context, title: 'إضافة شريحة جديدة', builder: (_) => const _SimForm());
+}
+
+class _SimForm extends ConsumerStatefulWidget {
+  const _SimForm();
+  @override
+  ConsumerState<_SimForm> createState() => _SimFormState();
+}
+
+class _SimFormState extends ConsumerState<_SimForm> {
+  final _form = GlobalKey<FormState>();
+  String _provider = 'Zain';
+  String _branch = 'KRT';
+  String? _employeeId;
+  final _number = TextEditingController();
+  final _iccid = TextEditingController();
+  final _pkg = TextEditingController();
+  final _owner = TextEditingController();
+
+  @override
+  Widget build(BuildContext context) {
+    final employees = ref.watch(employeesProvider).value ?? const <Employee>[];
+    const gap = SizedBox(height: 12);
+    return Form(
+      key: _form,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Select<String>(
+            label: 'الشبكة',
+            width: null,
+            value: _provider,
+            items: {for (final p in simProviders) p: p},
+            onChanged: (v) => setState(() => _provider = v)),
+        gap,
+        TextFormField(
+          controller: _number,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'رقم الشريحة *'),
+          validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
+        ),
+        gap,
+        TextFormField(controller: _iccid, decoration: const InputDecoration(labelText: 'ICCID')),
+        gap,
+        TextFormField(controller: _pkg, decoration: const InputDecoration(labelText: 'الباقة')),
+        gap,
+        Select<String?>(
+          label: 'الموظف المستلم',
+          width: null,
+          value: _employeeId,
+          items: {null: '— بدون (مخزن / جهة) —', for (final e in employees) e.id: e.name},
+          onChanged: (v) => setState(() {
+            _employeeId = v;
+            final e = employees.where((x) => x.id == v).firstOrNull;
+            if (e != null) {
+              _owner.text = e.name;
+              _branch = e.branch;
+            }
+          }),
+        ),
+        gap,
+        TextFormField(controller: _owner, decoration: const InputDecoration(labelText: 'المالك / الجهة')),
+        gap,
+        Select<String>(
+            label: 'الفرع',
+            width: null,
+            value: _branch,
+            items: {for (final c in Branches.codes) c: Branches.label(c)},
+            onChanged: (v) => setState(() => _branch = v)),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: () async {
+            if (!_form.currentState!.validate()) return;
+            final s = Sim(
+              id: newId(),
+              code: 'SIM-${DateTime.now().millisecondsSinceEpoch % 10000}',
+              provider: _provider,
+              number: _number.text.trim(),
+              iccid: _iccid.text.trim(),
+              package: _pkg.text.trim(),
+              owner: _owner.text.trim(),
+              employeeId: _employeeId,
+              branch: _branch,
+            );
+            final ok = await runAction(context, () async {
+              await ref.read(simActionsProvider).save(s);
+              return true;
+            }, success: 'تمت إضافة الشريحة');
+            if (ok == true && context.mounted) Navigator.pop(context);
+          },
+          child: const Padding(padding: EdgeInsets.all(10), child: Text('حفظ')),
+        ),
+      ]),
+    );
+  }
+}

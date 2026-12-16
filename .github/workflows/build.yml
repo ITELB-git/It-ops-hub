@@ -1,0 +1,90 @@
+name: Build IT-Ops Hub
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  # Optional: set these repository secrets to ship builds pre-connected to the server.
+  DART_DEFINES: >-
+    --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+    --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test --exclude-tags screenshots
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter build apk --release ${{ env.DART_DEFINES }}
+      - run: flutter build appbundle --release ${{ env.DART_DEFINES }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IT-Ops-Hub-Android
+          path: |
+            app/build/app/outputs/flutter-apk/app-release.apk
+            app/build/app/outputs/bundle/release/app-release.aab
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter build windows --release ${{ env.DART_DEFINES }}
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows\installer\it_ops_hub.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IT-Ops-Hub-Windows
+          path: |
+            app/build/windows/installer/*.exe
+            app/build/windows/x64/runner/Release/
+
+  ios:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      # Unsigned build. To install on iPhones, sign with your Apple Developer
+      # account (see docs/DEPLOYMENT.md) or distribute through TestFlight.
+      - run: flutter build ios --release --no-codesign ${{ env.DART_DEFINES }}
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -qr IT-Ops-Hub-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IT-Ops-Hub-iOS-unsigned
+          path: app/build/ipa/IT-Ops-Hub-unsigned.ipa
