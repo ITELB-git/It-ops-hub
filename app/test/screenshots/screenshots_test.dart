@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:it_ops_hub/app.dart';
+import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
 import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
@@ -63,6 +64,35 @@ void main() {
         await tester.pumpAndSettle();
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
+      }
+    });
+  }
+
+  for (final entry in cases.entries) {
+    testWidgets('screenshots empty ${entry.key}', (tester) async {
+      await tester.runAsync(_loadFonts);
+      await initializeDateFormatting('ar');
+      tester.view.physicalSize = entry.value;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      // First run: no users, no data, default settings.
+      OrgSettings.reset();
+      final store = SqliteLocalStore.memory();
+      final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+      await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_empty_setup.png'));
+
+      await tester.runAsync(() async {
+        await LocalAuthService(store).createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
+        await c.read(sessionProvider.notifier).signIn(LocalAuthService(store).users.single['id'] as String, '1234');
+      });
+      await tester.pumpAndSettle();
+      for (final p in ['/dashboard', '/devices', '/settings']) {
+        c.read(routerProvider).go(p);
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_empty_${p.substring(1)}.png'));
       }
     });
   }
