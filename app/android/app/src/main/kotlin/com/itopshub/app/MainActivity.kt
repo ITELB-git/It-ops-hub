@@ -1,4 +1,4 @@
-package com.elbarbary.it_ops_hub
+package com.itopshub.app
 
 import io.flutter.embedding.android.FlutterActivity
 

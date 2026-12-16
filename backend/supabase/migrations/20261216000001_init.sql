@@ -18,15 +18,13 @@ create type literacy_level as enum ('excellent', 'very_good', 'good', 'weak');
 -- Reference data
 -- ---------------------------------------------------------------------------
 create table branches (
-  code        text primary key,               -- KRT, PZU, WORKSHOP
+  code        text primary key,               -- e.g. HQ, BR2 (edited from the app's Settings)
   name_ar     text not null,
   created_at  timestamptz not null default now()
 );
 
-insert into branches (code, name_ar) values
-  ('KRT', 'الخرطوم'),
-  ('PZU', 'بورتسودان'),
-  ('WORKSHOP', 'الورش والمواقع');
+-- One default branch; the IT Manager edits the list from Settings → Organization.
+insert into branches (code, name_ar) values ('MAIN', 'الفرع الرئيسي');
 
 -- One row per app user (linked to Supabase Auth).
 create table profiles (
@@ -303,6 +301,8 @@ alter table audit_logs        enable row level security;
 alter table secrets           enable row level security;   -- no policies: only via RPC
 
 create policy branches_read on branches for select to authenticated using (true);
+create policy branches_admin on branches for all to authenticated
+  using (current_role_app() = 'it_manager') with check (current_role_app() = 'it_manager');
 
 create policy profiles_self on profiles for select to authenticated
   using (user_id = auth.uid() or current_role_app() = 'it_manager');

@@ -240,7 +240,10 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
         const SizedBox(width: 6),
-        Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+        Flexible(
+          child: Text(text,
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+        ),
       ]);
 }
 
@@ -270,10 +273,12 @@ class _TicketsDonut extends StatelessWidget {
           ],
         )),
       ),
-      Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        for (var i = 0; i < entries.length; i++)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: _Legend(colors[i % colors.length], entries[i].key)),
-      ]),
+      Expanded(
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var i = 0; i < entries.length; i++)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: _Legend(colors[i % colors.length], entries[i].key)),
+        ]),
+      ),
     ]);
   }
 }

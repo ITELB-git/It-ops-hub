@@ -16,13 +16,6 @@ enum TicketStatus {
   static TicketStatus parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => received);
 }
 
-const ticketCategories = [
-  'مشاكل Odoo والطباعة',
-  'نظام SAP والمالية',
-  'أعطال لابتوب / حاسوب',
-  'شبكة / إنترنت / شريحة',
-  'أخرى',
-];
 
 class Ticket implements Entity {
   Ticket({
@@ -61,7 +54,7 @@ class Ticket implements Entity {
         code: sn(j, 'code'),
         employeeId: sn(j, 'employee_id'),
         employeeName: s(j, 'employee_name'),
-        branch: s(j, 'branch', 'KRT'),
+        branch: s(j, 'branch', 'MAIN'),
         category: s(j, 'category'),
         device: s(j, 'device'),
         description: s(j, 'description'),

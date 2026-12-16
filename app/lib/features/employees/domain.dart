@@ -81,7 +81,7 @@ class Employee implements Entity {
         name: s(j, 'name'),
         department: s(j, 'department'),
         grade: s(j, 'grade'),
-        branch: s(j, 'branch', 'KRT'),
+        branch: s(j, 'branch', 'MAIN'),
         phone: s(j, 'phone'),
         email: s(j, 'email'),
         literacy: Literacy.parse(sn(j, 'literacy')),

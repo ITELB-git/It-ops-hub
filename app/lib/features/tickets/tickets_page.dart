@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
+import '../../core/config/org_settings.dart';
 import '../../core/di.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
@@ -107,7 +108,7 @@ class _TicketForm extends ConsumerStatefulWidget {
 
 class _TicketFormState extends ConsumerState<_TicketForm> {
   String? _emp;
-  String _cat = ticketCategories.first;
+  String _cat = OrgSettings.ticketCategories.first;
   final _desc = TextEditingController();
 
   @override
@@ -128,7 +129,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
         label: 'التصنيف',
         width: null,
         value: _cat,
-        items: {for (final c in ticketCategories) c: c},
+        items: {for (final c in OrgSettings.ticketCategories) c: c},
         onChanged: (v) => setState(() => _cat = v),
       ),
       const SizedBox(height: 12),

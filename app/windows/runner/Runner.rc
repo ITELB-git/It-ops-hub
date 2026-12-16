@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Elbarbary Group" "\0"
+            VALUE "CompanyName", "IT-Ops Hub" "\0"
             VALUE "FileDescription", "IT-Ops Hub" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "it_ops_hub" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.elbarbary. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 IT-Ops Hub. All rights reserved." "\0"
             VALUE "OriginalFilename", "it_ops_hub.exe" "\0"
             VALUE "ProductName", "IT-Ops Hub" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

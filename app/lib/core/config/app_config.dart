@@ -10,7 +10,7 @@ class AppConfig {
   static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
   static const appName = 'IT-Ops Hub';
-  static const companyName = 'شركة البربري قروب';
+  static const tagline = 'إدارة قسم تقنية المعلومات';
 
   /// License counters turn red at or below this number of days.
   static const licenseUrgentDays = 20;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/branches.dart';
+import '../../core/config/org_settings.dart';
 import '../../core/di.dart';
 import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
@@ -40,7 +41,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
     return ListView(padding: const EdgeInsets.all(20), children: [
       PageHeader(
         title: 'الشرائح والاتصالات',
-        subtitle: 'شرائح زين وسوداني: الأرقام والباقات والمالك والحالة',
+        subtitle: 'شرائح الاتصال والبيانات: الأرقام والباقات والمالك والحالة',
         actions: [
           if (user?.can(Permission.editAssets) ?? false)
             FilledButton.icon(onPressed: () => _openForm(context), icon: const Icon(Icons.add), label: const Text('إضافة شريحة')),
@@ -50,7 +51,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
         SearchField(hint: 'بحث بالرقم أو ICCID أو المالك', onChanged: (v) => setState(() => _q = v)),
         Select<String>(
           value: _prov,
-          items: {'ALL': 'جميع الشبكات', for (final p in simProviders) p: p},
+          items: {'ALL': 'جميع الشبكات', for (final p in OrgSettings.simProviders) p: p},
           onChanged: (v) => setState(() => _prov = v),
         ),
         Select<String>(
@@ -68,9 +69,9 @@ class _SimsPageState extends ConsumerState<SimsPage> {
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               leading: CircleAvatar(
-                backgroundColor: (s.provider == 'Zain' ? AppColors.emerald : AppColors.sky).withValues(alpha: 0.15),
+                backgroundColor: _providerColor(s.provider).withValues(alpha: 0.15),
                 child: Text(s.provider.characters.first,
-                    style: TextStyle(fontWeight: FontWeight.w800, color: s.provider == 'Zain' ? AppColors.emerald : AppColors.sky)),
+                    style: TextStyle(fontWeight: FontWeight.w800, color: _providerColor(s.provider))),
               ),
               title: Text(s.number, textDirection: TextDirection.ltr, textAlign: TextAlign.start,
                   style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
@@ -96,6 +97,12 @@ class _SimsPageState extends ConsumerState<SimsPage> {
       showAdaptiveForm(context, title: 'إضافة شريحة جديدة', builder: (_) => const _SimForm());
 }
 
+Color _providerColor(String p) {
+  const palette = [AppColors.emerald, AppColors.sky, AppColors.amber, AppColors.navy];
+  final i = OrgSettings.simProviders.indexOf(p);
+  return palette[(i < 0 ? 0 : i) % palette.length];
+}
+
 class _SimForm extends ConsumerStatefulWidget {
   const _SimForm();
   @override
@@ -104,8 +111,8 @@ class _SimForm extends ConsumerStatefulWidget {
 
 class _SimFormState extends ConsumerState<_SimForm> {
   final _form = GlobalKey<FormState>();
-  String _provider = 'Zain';
-  String _branch = 'KRT';
+  String _provider = OrgSettings.simProviders.first;
+  String _branch = Branches.first;
   String? _employeeId;
   final _number = TextEditingController();
   final _iccid = TextEditingController();
@@ -123,7 +130,7 @@ class _SimFormState extends ConsumerState<_SimForm> {
             label: 'الشبكة',
             width: null,
             value: _provider,
-            items: {for (final p in simProviders) p: p},
+            items: {for (final p in OrgSettings.simProviders) p: p},
             onChanged: (v) => setState(() => _provider = v)),
         gap,
         TextFormField(

@@ -23,7 +23,7 @@ void main() {
 
       final store = SqliteLocalStore.memory();
       await tester.runAsync(() async {
-        await Seeder.seedIfEmpty(store);
+        await Seeder.loadDemo(store);
         await LocalAuthService(store).createUser(name: 'مدير', role: AppRole.itManager, pin: '1234');
       });
       final container = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);

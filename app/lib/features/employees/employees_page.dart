@@ -140,7 +140,7 @@ class _EmployeeForm extends ConsumerStatefulWidget {
 class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
   final _form = GlobalKey<FormState>();
   late final e = widget.existing;
-  late String _branch = e?.branch ?? 'KRT';
+  late String _branch = e?.branch ?? Branches.first;
   late Literacy _lit = e?.literacy ?? Literacy.good;
   late bool _onLeave = e?.onLeave ?? false;
   late final _c = {

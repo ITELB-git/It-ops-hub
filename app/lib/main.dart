@@ -5,9 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/app_config.dart';
+import 'core/config/org_settings.dart';
 import 'core/di.dart';
 import 'core/storage/local_store.dart';
-import 'core/storage/seed.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,8 +29,18 @@ Future<void> main() async {
     }
   }
 
-  // 3. Starting inventory for standalone installs.
-  if (client == null) await Seeder.seedIfEmpty(store);
+  // 3. Organization settings (name, branches, categories). In server mode the
+  //    branch list comes from the shared `branches` table.
+  OrgSettings.load(store);
+  if (client != null) {
+    try {
+      final rows = await client.from('branches').select('code, name_ar').order('code');
+      if (rows.isNotEmpty) {
+        OrgSettings.branches = {for (final r in rows) r['code'] as String: r['name_ar'] as String};
+        OrgSettings.save(store);
+      }
+    } catch (_) {/* offline: keep the cached list */}
+  }
 
   final container = ProviderContainer(overrides: [
     storeProvider.overrideWithValue(store),

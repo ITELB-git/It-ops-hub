@@ -54,7 +54,7 @@ class Device implements Entity {
         type: DeviceType.parse(sn(j, 'type')),
         model: s(j, 'model'),
         serial: s(j, 'serial'),
-        branch: s(j, 'branch', 'KRT'),
+        branch: s(j, 'branch', 'MAIN'),
         location: s(j, 'location'),
         specs: sn(j, 'specs'),
         osType: sn(j, 'os_type'),

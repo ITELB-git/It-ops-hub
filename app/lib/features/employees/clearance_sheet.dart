@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:signature/signature.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/org_settings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'application.dart';
@@ -134,7 +135,7 @@ Future<Uint8List> buildClearancePdf(Employee e, String kind, Uint8List? signatur
         child: pw.Text('${ok ? '✓' : '✗'}  $k', style: pw.TextStyle(color: ok ? PdfColors.green800 : PdfColors.red800)),
       );
 
-  final doc = pw.Document(theme: theme, title: title, author: AppConfig.companyName);
+  final doc = pw.Document(theme: theme, title: title, author: OrgSettings.printedHeader);
   doc.addPage(pw.Page(
     pageFormat: PdfPageFormat.a4,
     textDirection: pw.TextDirection.rtl,
@@ -145,8 +146,8 @@ Future<Uint8List> buildClearancePdf(Employee e, String kind, Uint8List? signatur
         padding: const pw.EdgeInsets.all(14),
         child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
           pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(AppConfig.companyName, style: pw.TextStyle(color: PdfColors.white, fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            pw.Text('قسم تقنية المعلومات — ${AppConfig.appName}', style: const pw.TextStyle(color: PdfColors.white, fontSize: 10)),
+            pw.Text(OrgSettings.printedHeader, style: pw.TextStyle(color: PdfColors.white, fontSize: 16, fontWeight: pw.FontWeight.bold)),
+            pw.Text(OrgSettings.orgName.trim().isEmpty ? AppConfig.appName : 'قسم تقنية المعلومات — ${AppConfig.appName}', style: const pw.TextStyle(color: PdfColors.white, fontSize: 10)),
           ]),
           pw.Text(date, style: const pw.TextStyle(color: PdfColors.white, fontSize: 10)),
         ]),

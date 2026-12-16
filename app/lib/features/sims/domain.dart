@@ -11,7 +11,6 @@ enum SimStatus {
   static SimStatus parse(String? v) => v == 'inactive' ? inactive : active;
 }
 
-const simProviders = ['Zain', 'Sudani', 'MTN'];
 
 class Sim implements Entity {
   Sim({
@@ -48,7 +47,7 @@ class Sim implements Entity {
         package: s(j, 'package'),
         owner: s(j, 'owner'),
         employeeId: sn(j, 'employee_id'),
-        branch: s(j, 'branch', 'KRT'),
+        branch: s(j, 'branch', 'MAIN'),
         status: SimStatus.parse(sn(j, 'status')),
       );
 

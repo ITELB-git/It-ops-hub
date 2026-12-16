@@ -57,7 +57,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const AppLogo(size: 72),
               const SizedBox(height: 12),
               const Text(AppConfig.appName, style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-              const Text('${AppConfig.companyName} — قسم تقنية المعلومات', style: TextStyle(color: Colors.white70)),
+              const Text(AppConfig.tagline, style: TextStyle(color: Colors.white70)),
               const SizedBox(height: 24),
               Card(
                 child: Padding(

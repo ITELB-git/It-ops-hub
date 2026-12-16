@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/branches.dart';
+import '../../core/config/org_settings.dart';
 import '../../core/di.dart';
 import '../../core/security/auth_service.dart';
 import '../../core/security/rbac.dart';
@@ -86,42 +87,52 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ],
       ]),
       if (client == null && isManager) _LocalUsersSection(section: section),
+      if (isManager) _OrgSection(section: section),
       if (isManager && client == null)
         section('البيانات', [
-          const Text('استعادة بيانات البداية لشركة البربري قروب (بدون كلمات المرور).', style: TextStyle(fontSize: 13)),
+          const Text('بيانات تجريبية بأسماء وهمية للتعرف على البرنامج، أو مسح كل البيانات للبدء ببيانات جهتك.',
+              style: TextStyle(fontSize: 13)),
           const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.restore, color: AppColors.rose),
-              label: const Text('استعادة البيانات الافتراضية'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.science_outlined),
+              label: const Text('تحميل بيانات تجريبية'),
+              onPressed: () async {
+                await Seeder.loadDemo(store);
+                ref.read(orgVersionProvider.notifier).bump();
+                await ref.read(auditServiceProvider).log(user, 'تحميل بيانات تجريبية');
+                if (context.mounted) showToast(context, 'تم تحميل البيانات التجريبية');
+              },
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.delete_sweep_outlined, color: AppColors.rose),
+              label: const Text('مسح كل البيانات'),
               onPressed: () async {
                 final ok = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
-                    title: const Text('استعادة البيانات الافتراضية'),
-                    content: const Text('سيتم استبدال كل الأجهزة والموظفين والشرائح والبلاغات على هذا الجهاز. المستخدمون لا يتأثرون.'),
+                    title: const Text('مسح كل البيانات'),
+                    content: const Text(
+                        'سيتم حذف كل الأجهزة والموظفين والشرائح والبلاغات والتراخيص وكلمات المرور من هذا الجهاز. المستخدمون والإعدادات لا يتأثرون.'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استعادة')),
+                      FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: AppColors.rose),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('مسح')),
                     ],
                   ),
                 );
                 if (ok != true) return;
-                for (final t in [...SyncService.tables, 'audit_logs']) {
-                  for (final r in store.all(t)) {
-                    store.hardDelete(t, r['id'].toString());
-                  }
-                }
-                await Seeder.seedIfEmpty(store, force: true);
-                await ref.read(auditServiceProvider).log(user, 'استعادة البيانات الافتراضية');
-                if (context.mounted) showToast(context, '🔄 تمت استعادة البيانات الافتراضية');
+                Seeder.clearData(store);
+                await ref.read(auditServiceProvider).log(user, 'مسح كل البيانات');
+                if (context.mounted) showToast(context, 'تم مسح البيانات');
               },
             ),
-          ),
+          ]),
         ]),
       section('حول التطبيق', [
-        Text('${AppConfig.appName} — ${AppConfig.companyName}\nيعمل على Windows و Android و iPhone من نفس الكود.',
+        Text('${AppConfig.appName} — ${AppConfig.tagline}\nيعمل على Windows و Android و iPhone من نفس الكود.',
             style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 6),
         Text('المستخدم الحالي: ${user?.name} (${user?.role.description})', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
@@ -191,6 +202,7 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
   late AppRole _role = widget.forceManager ? AppRole.itManager : AppRole.helpDesk;
   String _branch = 'ALL';
   bool _busy = false;
+  bool _demo = false;
 
   @override
   Widget build(BuildContext context) {
@@ -223,6 +235,14 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
       const SizedBox(height: 12),
       TextField(
           controller: _pin2, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تأكيد الرمز')),
+      if (widget.forceManager)
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _demo,
+          onChanged: (v) => setState(() => _demo = v ?? false),
+          title: const Text('تحميل بيانات تجريبية للتعرف على البرنامج'),
+          subtitle: const Text('أسماء وهمية، ويمكن مسحها لاحقاً من الإعدادات'),
+        ),
       const SizedBox(height: 20),
       FilledButton(
         onPressed: _busy
@@ -236,11 +256,107 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
                 final auth = ref.read(authServiceProvider) as LocalAuthService;
                 await auth.createUser(
                     name: _name.text.trim(), role: _role, branch: _branch == 'ALL' ? null : _branch, pin: _pin.text);
+                if (_demo) await Seeder.loadDemo(ref.read(storeProvider));
                 if (!context.mounted) return;
                 widget.onCreated?.call();
                 if (Navigator.canPop(context) && !widget.forceManager) Navigator.pop(context);
               },
         child: const Padding(padding: EdgeInsets.all(10), child: Text('إنشاء المستخدم')),
+      ),
+    ]);
+  }
+}
+
+/// Organization profile: optional name for printed forms, branches,
+/// ticket categories and SIM operators.
+class _OrgSection extends ConsumerStatefulWidget {
+  const _OrgSection({required this.section});
+  final Widget Function(String, List<Widget>) section;
+  @override
+  ConsumerState<_OrgSection> createState() => _OrgSectionState();
+}
+
+class _OrgSectionState extends ConsumerState<_OrgSection> {
+  late final _name = TextEditingController(text: OrgSettings.orgName);
+  late final _branches = TextEditingController(
+      text: OrgSettings.branches.entries.map((e) => '${e.key} = ${e.value}').join('\n'));
+  late final _cats = TextEditingController(text: OrgSettings.ticketCategories.join('\n'));
+  late final _sims = TextEditingController(text: OrgSettings.simProviders.join('\n'));
+
+  List<String> _lines(TextEditingController c) =>
+      c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+
+  Future<void> _save() async {
+    final branches = <String, String>{};
+    for (final l in _lines(_branches)) {
+      final parts = l.split('=');
+      final code = parts.first.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9_]'), '');
+      if (code.isEmpty) continue;
+      branches[code] = parts.length > 1 ? parts.sublist(1).join('=').trim() : code;
+    }
+    if (branches.isEmpty) return showToast(context, 'أضف فرعاً واحداً على الأقل', error: true);
+    final cats = _lines(_cats);
+    final sims = _lines(_sims);
+    OrgSettings.orgName = _name.text.trim();
+    OrgSettings.branches = branches;
+    if (cats.isNotEmpty) OrgSettings.ticketCategories = cats;
+    if (sims.isNotEmpty) OrgSettings.simProviders = sims;
+    final store = ref.read(storeProvider);
+    OrgSettings.save(store);
+    final client = ref.read(supabaseProvider);
+    if (client != null) {
+      try {
+        await client.from('branches').upsert([
+          for (final e in branches.entries) {'code': e.key, 'name_ar': e.value}
+        ]);
+      } catch (e) {
+        if (mounted) showToast(context, 'تم الحفظ على هذا الجهاز، وتعذر تحديث الفروع على الخادم: $e', error: true);
+      }
+    }
+    await ref.read(auditServiceProvider).log(ref.read(sessionProvider), 'تحديث إعدادات الجهة');
+    ref.read(orgVersionProvider.notifier).bump();
+    if (mounted) showToast(context, 'تم حفظ إعدادات الجهة');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = SizedBox(height: 12);
+    return widget.section('إعدادات الجهة', [
+      TextField(
+        controller: _name,
+        decoration: const InputDecoration(
+          labelText: 'اسم الجهة (اختياري)',
+          helperText: 'يظهر في رأس نماذج الاستلام وإخلاء الطرف المطبوعة فقط',
+        ),
+      ),
+      gap,
+      TextField(
+        controller: _branches,
+        minLines: 3,
+        maxLines: 8,
+        decoration: const InputDecoration(
+          labelText: 'الفروع — سطر لكل فرع بالصيغة: الرمز = الاسم',
+          helperText: 'مثال:  HQ = المقر الرئيسي',
+        ),
+      ),
+      gap,
+      TextField(
+        controller: _cats,
+        minLines: 3,
+        maxLines: 10,
+        decoration: const InputDecoration(labelText: 'تصنيفات البلاغات — سطر لكل تصنيف'),
+      ),
+      gap,
+      TextField(
+        controller: _sims,
+        minLines: 2,
+        maxLines: 6,
+        decoration: const InputDecoration(labelText: 'مشغلو الشرائح (شركات الاتصالات) — سطر لكل مشغل'),
+      ),
+      gap,
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('حفظ إعدادات الجهة')),
       ),
     ]);
   }

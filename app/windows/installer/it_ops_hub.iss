@@ -4,7 +4,7 @@
 
 #define AppName "IT-Ops Hub"
 #define AppVersion "1.0.0"
-#define AppPublisher "Elbarbary Group - IT"
+#define AppPublisher "IT-Ops Hub"
 #define AppExe "it_ops_hub.exe"
 
 [Setup]

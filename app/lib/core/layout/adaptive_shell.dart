@@ -46,6 +46,7 @@ class AdaptiveShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final child = KeyedSubtree(key: ValueKey(ref.watch(orgVersionProvider)), child: this.child);
     if (isWide(context)) {
       return Scaffold(
         body: Column(children: [

@@ -77,10 +77,11 @@ void main() {
     expect(store.all('audit_logs').any((r) => r['action'] == 'محاولة مرفوضة'), isTrue);
   });
 
-  test('seed data has no passwords', () {
-    final raw = File('assets/seed/seed.json').readAsStringSync();
+  test('demo data has no passwords or real names', () {
+    final raw = File('assets/seed/demo.json').readAsStringSync();
     final data = jsonDecode(raw) as Map<String, dynamic>;
-    expect(data.keys, containsAll(['devices', 'employees', 'sims', 'tickets', 'licenses']));
+    expect(data.keys, containsAll(['branches', 'devices', 'employees', 'sims', 'tickets', 'licenses']));
     expect(RegExp('pass', caseSensitive: false).hasMatch(raw), isFalse);
+    expect(raw.contains('@'), isFalse);
   });
 }

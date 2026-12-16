@@ -82,6 +82,15 @@ final branchFilterProvider = NotifierProvider<BranchFilter, String>(BranchFilter
 
 bool inBranch(String filter, String branch) => filter == Branches.all || filter == branch;
 
+/// Bumped when organization settings change so every screen rebuilds.
+class OrgVersion extends Notifier<int> {
+  @override
+  int build() => 0;
+  void bump() => state++;
+}
+
+final orgVersionProvider = NotifierProvider<OrgVersion, int>(OrgVersion.new);
+
 // ---------------------------------------------------------------------------
 // Repositories & live lists
 // ---------------------------------------------------------------------------

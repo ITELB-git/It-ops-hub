@@ -61,7 +61,7 @@ class AppLogoTitle extends StatelessWidget {
       const SizedBox(width: 10),
       Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(AppConfig.appName, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 16)),
-        Text(AppConfig.companyName, style: TextStyle(color: c.withValues(alpha: 0.7), fontSize: 11)),
+        Text(AppConfig.tagline, style: TextStyle(color: c.withValues(alpha: 0.7), fontSize: 11)),
       ]),
     ]);
   }

@@ -12,7 +12,7 @@ class ItOpsHubApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp.router(
-      title: '${AppConfig.appName} | ${AppConfig.companyName}',
+      title: '${AppConfig.appName} | ${AppConfig.tagline}',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: ref.watch(routerProvider),

@@ -220,7 +220,7 @@ class _DeviceForm extends ConsumerStatefulWidget {
 class _DeviceFormState extends ConsumerState<_DeviceForm> {
   final _form = GlobalKey<FormState>();
   late DeviceType _type = widget.existing?.type ?? DeviceType.computer;
-  late String _branch = widget.existing?.branch ?? 'KRT';
+  late String _branch = widget.existing?.branch ?? Branches.first;
   late bool _warehouse = widget.existing?.inWarehouse ?? false;
   late final _model = TextEditingController(text: widget.existing?.model);
   late final _serial = TextEditingController(text: widget.existing?.serial);

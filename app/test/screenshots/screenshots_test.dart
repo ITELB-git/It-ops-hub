@@ -48,8 +48,8 @@ void main() {
 
       final store = SqliteLocalStore.memory();
       await tester.runAsync(() async {
-        await Seeder.seedIfEmpty(store);
-        await LocalAuthService(store).createUser(name: 'محمد الحسن', role: AppRole.itManager, pin: '1234');
+        await Seeder.loadDemo(store);
+        await LocalAuthService(store).createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(() => c.read(sessionProvider.notifier)
@@ -57,7 +57,7 @@ void main() {
       await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItOpsHubApp()));
       await tester.pumpAndSettle();
 
-      final emp = store.all('employees').firstWhere((e) => e['code'] == 'EMP-06')['id'];
+      final emp = store.all('employees').firstWhere((e) => e['code'] == 'EMP-03')['id'];
       for (final p in ['/dashboard', '/devices', '/employees', '/employees/$emp', '/tickets', '/licenses']) {
         c.read(routerProvider).go(p);
         await tester.pumpAndSettle();
