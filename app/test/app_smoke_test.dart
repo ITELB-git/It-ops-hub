@@ -9,7 +9,7 @@ import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
 import 'package:it_ops_hub/core/storage/local_store_native.dart';
-import 'package:it_ops_hub/core/storage/seed.dart';
+import 'fixtures/sample_data.dart';
 
 void main() {
   FlutterSecureStorage.setMockInitialValues({});
@@ -23,7 +23,7 @@ void main() {
 
       final store = SqliteLocalStore.memory();
       await tester.runAsync(() async {
-        await Seeder.loadDemo(store);
+        loadSampleData(store);
         await LocalAuthService(store).createUser(name: 'مدير', role: AppRole.itManager, pin: '1234');
       });
       final container = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);

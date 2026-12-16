@@ -90,20 +90,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (isManager) _OrgSection(section: section),
       if (isManager && client == null)
         section('البيانات', [
-          const Text('بيانات تجريبية بأسماء وهمية للتعرف على البرنامج، أو مسح كل البيانات للبدء ببيانات جهتك.',
+          const Text('مسح كل البيانات المسجلة على هذا الجهاز للبدء من جديد.',
               style: TextStyle(fontSize: 13)),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.science_outlined),
-              label: const Text('تحميل بيانات تجريبية'),
-              onPressed: () async {
-                await Seeder.loadDemo(store);
-                ref.read(orgVersionProvider.notifier).bump();
-                await ref.read(auditServiceProvider).log(user, 'تحميل بيانات تجريبية');
-                if (context.mounted) showToast(context, 'تم تحميل البيانات التجريبية');
-              },
-            ),
             OutlinedButton.icon(
               icon: const Icon(Icons.delete_sweep_outlined, color: AppColors.rose),
               label: const Text('مسح كل البيانات'),
@@ -202,7 +192,6 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
   late AppRole _role = widget.forceManager ? AppRole.itManager : AppRole.helpDesk;
   String _branch = 'ALL';
   bool _busy = false;
-  bool _demo = false;
 
   @override
   Widget build(BuildContext context) {
@@ -235,14 +224,6 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
       const SizedBox(height: 12),
       TextField(
           controller: _pin2, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تأكيد الرمز')),
-      if (widget.forceManager)
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _demo,
-          onChanged: (v) => setState(() => _demo = v ?? false),
-          title: const Text('تحميل بيانات تجريبية للتعرف على البرنامج'),
-          subtitle: const Text('أسماء وهمية، ويمكن مسحها لاحقاً من الإعدادات'),
-        ),
       const SizedBox(height: 20),
       FilledButton(
         onPressed: _busy
@@ -256,7 +237,6 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
                 final auth = ref.read(authServiceProvider) as LocalAuthService;
                 await auth.createUser(
                     name: _name.text.trim(), role: _role, branch: _branch == 'ALL' ? null : _branch, pin: _pin.text);
-                if (_demo) await Seeder.loadDemo(ref.read(storeProvider));
                 if (!context.mounted) return;
                 widget.onCreated?.call();
                 if (Navigator.canPop(context) && !widget.forceManager) Navigator.pop(context);
