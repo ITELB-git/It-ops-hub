@@ -253,7 +253,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               EnterFrom(
                                 delay: 300,
                                 dy: 40,
-                                child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card), 170),
+                                child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card), 190),
                               ),
                               const SizedBox(height: 16),
                               _status(local != null),

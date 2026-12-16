@@ -575,9 +575,12 @@ class EnterFrom extends StatelessWidget {
   );
 }
 
-/// A computer that "boots" when pressed and then opens the sign-in box.
-/// Idle: breathing glow rings, blinking prompt on its screen. Hover: lifts and
-/// lights up. Press: the screen powers on, then [onOpen] is called.
+/// The program's emblem as a button: a monitor whose screen shows a turning
+/// gear wired to circuit traces, with the program's modules (servers,
+/// network, SIMs, tickets, licences, vault, employees, sync) orbiting it.
+/// Idle: orbit + breathing rings. Hover: lifts, glows, orbit widens.
+/// Press: modules fly into the screen, the gear spins up, the screen powers
+/// on, then [onOpen] is called.
 class ComputerButton extends StatefulWidget {
   const ComputerButton({super.key, required this.onOpen, this.size = 150, this.onPress});
   final VoidCallback onOpen;
@@ -587,9 +590,27 @@ class ComputerButton extends StatefulWidget {
   State<ComputerButton> createState() => _ComputerButtonState();
 }
 
+class _Module {
+  const _Module(this.icon, this.label);
+  final IconData icon;
+  final String label;
+}
+
+const _modules = [
+  _Module(Icons.dns_rounded, 'الخوادم'),
+  _Module(Icons.router_rounded, 'الشبكات'),
+  _Module(Icons.sim_card_rounded, 'الشرائح'),
+  _Module(Icons.support_agent_rounded, 'البلاغات'),
+  _Module(Icons.workspace_premium_rounded, 'التراخيص'),
+  _Module(Icons.lock_rounded, 'الخزنة'),
+  _Module(Icons.badge_rounded, 'الموظفون والعهد'),
+  _Module(Icons.cloud_sync_rounded, 'المزامنة'),
+];
+
 class _ComputerButtonState extends State<ComputerButton> with TickerProviderStateMixin {
   late final AnimationController _idle = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
-  late final AnimationController _boot = AnimationController(vsync: this, duration: const Duration(milliseconds: 750));
+  late final AnimationController _orbit = AnimationController(vsync: this, duration: const Duration(seconds: 28));
+  late final AnimationController _boot = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
   bool _hover = false;
   bool _down = false;
   bool _still = false;
@@ -598,13 +619,19 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (!_still && !_idle.isAnimating) _idle.repeat();
-    if (_still) _idle.stop();
+    if (!_still) {
+      if (!_idle.isAnimating) _idle.repeat();
+      if (!_orbit.isAnimating) _orbit.repeat();
+    } else {
+      _idle.stop();
+      _orbit.stop();
+    }
   }
 
   @override
   void dispose() {
     _idle.dispose();
+    _orbit.dispose();
     _boot.dispose();
     super.dispose();
   }
@@ -620,6 +647,49 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
   @override
   Widget build(BuildContext context) {
     final s = widget.size;
+    final boxW = s * 2.3, boxH = s * 1.75;
+    final monW = s * 1.7, monH = s * 1.45;
+    // Screen centre inside the box (the painter puts the monitor at 42% of its height).
+    final centre = Offset(boxW / 2, (boxH - monH) / 2 + monH * 0.42);
+    final badge = s * 0.28;
+
+    Widget satellites(bool front) => AnimatedBuilder(
+      animation: Listenable.merge([_orbit, _boot]),
+      builder: (_, _) {
+        final converge = Curves.easeInBack.transform((_boot.value * 1.6).clamp(0.0, 1.0));
+        final spread = _hover ? 1.08 : 1.0;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (var i = 0; i < _modules.length; i++)
+              () {
+                final a = (_orbit.value + i / _modules.length) * 2 * math.pi;
+                final depth = math.sin(a); // -1 back .. 1 front
+                if ((depth >= 0) != front) return const SizedBox.shrink();
+                final rx = s * 1.02 * spread * (1 - converge), ry = s * 0.66 * spread * (1 - converge);
+                final pos = centre + Offset(math.cos(a) * rx, depth * ry);
+                final scale = (0.78 + 0.22 * (depth + 1) / 2) * (1 - 0.6 * converge);
+                final opacity = ((0.55 + 0.45 * (depth + 1) / 2) * (1 - converge)).clamp(0.0, 1.0);
+                return Positioned(
+                  left: pos.dx - badge / 2,
+                  top: pos.dy - badge / 2,
+                  child: Opacity(
+                    opacity: opacity,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: Tooltip(
+                        message: _modules[i].label,
+                        child: _ModuleBadge(icon: _modules[i].icon, size: badge, glow: _hover),
+                      ),
+                    ),
+                  ),
+                );
+              }(),
+          ],
+        );
+      },
+    );
+
     return Semantics(
       button: true,
       label: 'فتح تسجيل الدخول',
@@ -636,23 +706,37 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedScale(
-                scale: _down ? 0.93 : (_hover ? 1.06 : 1),
+                scale: _down ? 0.94 : (_hover ? 1.04 : 1),
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutBack,
-                child: AnimatedSlide(
-                  offset: Offset(0, _hover ? -0.03 : 0),
-                  duration: const Duration(milliseconds: 220),
-                  child: SizedBox(
-                    width: s * 1.7,
-                    height: s * 1.45,
-                    child: AnimatedBuilder(
-                      animation: Listenable.merge([_idle, _boot]),
-                      builder: (_, _) => CustomPaint(painter: _ComputerPainter(_idle.value, _boot.value, _hover)),
-                    ),
+                child: SizedBox(
+                  width: boxW,
+                  height: boxH,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(child: satellites(false)),
+                      Center(
+                        child: AnimatedSlide(
+                          offset: Offset(0, _hover ? -0.03 : 0),
+                          duration: const Duration(milliseconds: 220),
+                          child: SizedBox(
+                            width: monW,
+                            height: monH,
+                            child: AnimatedBuilder(
+                              animation: Listenable.merge([_idle, _orbit, _boot]),
+                              builder: (_, _) =>
+                                  CustomPaint(painter: _ComputerPainter(_idle.value, _orbit.value, _boot.value, _hover)),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(child: satellites(true)),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               AnimatedBuilder(
                 animation: _idle,
                 builder: (_, child) =>
@@ -666,7 +750,7 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
                       'اضغط على الجهاز لتسجيل الدخول',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: s * 0.11,
+                        fontSize: math.max(13, s * 0.1),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -681,12 +765,55 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
   }
 }
 
+class _ModuleBadge extends StatelessWidget {
+  const _ModuleBadge({required this.icon, required this.size, required this.glow});
+  final IconData icon;
+  final double size;
+  final bool glow;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF1E4976), Color(0xFF0F2942)],
+      ),
+      border: Border.all(color: const Color(0xFF38BDF8), width: 1.4),
+      boxShadow: [
+        BoxShadow(
+          color: const Color(0xFF38BDF8).withValues(alpha: glow ? 0.55 : 0.25),
+          blurRadius: glow ? 14 : 8,
+        ),
+      ],
+    ),
+    child: Icon(icon, size: size * 0.55, color: const Color(0xFFE0F2FE)),
+  );
+}
+
 class _ComputerPainter extends CustomPainter {
-  _ComputerPainter(this.idle, this.boot, this.hover);
-  final double idle, boot;
+  _ComputerPainter(this.idle, this.orbit, this.boot, this.hover);
+  final double idle, orbit, boot;
   final bool hover;
 
   static const _sky = Color(0xFF38BDF8);
+  static const _navy = Color(0xFF0F2942);
+
+  Path _gear(Offset c, double r, int teeth, double angle) {
+    final path = Path();
+    final inner = r * 0.8;
+    final steps = teeth * 4;
+    for (var k = 0; k <= steps; k++) {
+      final a = angle + k / steps * 2 * math.pi;
+      final rr = (k % 4 == 1 || k % 4 == 2) ? r : inner;
+      final p = c + Offset(math.cos(a), math.sin(a)) * rr;
+      k == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+    }
+    path.close();
+    return path;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -694,7 +821,7 @@ class _ComputerPainter extends CustomPainter {
     final monitor = Rect.fromCenter(center: Offset(w / 2, h * 0.42), width: w * 0.72, height: h * 0.58);
     final center = monitor.center;
 
-    // Breathing rings behind the monitor (bigger burst while booting).
+    // Breathing rings.
     for (var i = 0; i < 3; i++) {
       final ph = (idle + i / 3) % 1.0;
       final r = monitor.width * (0.45 + 0.35 * ph) + boot * monitor.width * 0.6;
@@ -703,11 +830,10 @@ class _ComputerPainter extends CustomPainter {
         r,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = _sky.withValues(alpha: (0.35 * (1 - ph)) * (1 - boot * 0.6)),
+          ..strokeWidth = 1.4
+          ..color = _sky.withValues(alpha: (0.3 * (1 - ph)) * (1 - boot * 0.6)),
       );
     }
-    // Glow.
     final glow = (hover ? 0.5 : 0.28) + 0.5 * boot;
     canvas.drawRRect(
       RRect.fromRectAndRadius(monitor.inflate(6), const Radius.circular(18)),
@@ -718,13 +844,15 @@ class _ComputerPainter extends CustomPainter {
 
     // Stand.
     final stand = Paint()..color = const Color(0xFF1E3A5F);
-    final neck = Path()
-      ..moveTo(center.dx - w * 0.05, monitor.bottom)
-      ..lineTo(center.dx + w * 0.05, monitor.bottom)
-      ..lineTo(center.dx + w * 0.08, h * 0.86)
-      ..lineTo(center.dx - w * 0.08, h * 0.86)
-      ..close();
-    canvas.drawPath(neck, stand);
+    canvas.drawPath(
+      Path()
+        ..moveTo(center.dx - w * 0.05, monitor.bottom)
+        ..lineTo(center.dx + w * 0.05, monitor.bottom)
+        ..lineTo(center.dx + w * 0.08, h * 0.86)
+        ..lineTo(center.dx - w * 0.08, h * 0.86)
+        ..close(),
+      stand,
+    );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(center: Offset(center.dx, h * 0.88), width: w * 0.34, height: h * 0.05),
@@ -770,50 +898,78 @@ class _ComputerPainter extends CustomPainter {
     );
     canvas.save();
     canvas.clipRRect(sr);
-    // Scan line sweeping down the screen.
-    final scanY = screen.top + screen.height * ((idle * 1.5) % 1.0);
-    canvas.drawRect(Rect.fromLTWH(screen.left, scanY, screen.width, 2), Paint()..color = _sky.withValues(alpha: 0.25 * (1 - on)));
-    // Mini network on the screen.
-    final pts = [
-      for (final (x, y) in const [(0.2, 0.3), (0.45, 0.22), (0.75, 0.35), (0.3, 0.7), (0.6, 0.62), (0.82, 0.75)])
-        Offset(screen.left + x * screen.width, screen.top + y * screen.height),
-    ];
-    final ln = Paint()
-      ..color = _sky.withValues(alpha: 0.5 * (1 - on))
-      ..strokeWidth = 1.2;
-    for (final (a, b) in const [(0, 1), (1, 2), (0, 3), (3, 4), (4, 2), (4, 5), (1, 4)]) {
-      canvas.drawLine(pts[a], pts[b], ln);
+
+    final sc = screen.center;
+    final gr = screen.height * 0.3;
+    final ink = Color.lerp(_sky, _navy, on)!;
+
+    // Circuit traces from the gear to the screen edges, with data dots running along them.
+    final traces = <List<Offset>>[];
+    for (final side in [-1.0, 1.0]) {
+      for (final dy in [-0.55, 0.0, 0.55]) {
+        final y = sc.dy + gr * dy;
+        final bend = sc.dx + side * (gr * 1.35 + (dy.abs() > 0 ? gr * 0.25 : 0));
+        final endY = y + (dy == 0 ? 0 : dy.sign * screen.height * 0.12);
+        traces.add([
+          Offset(sc.dx + side * gr * 0.95, y),
+          Offset(bend, y),
+          Offset(bend + side * screen.height * 0.12, endY),
+          Offset(sc.dx + side * screen.width * 0.43, endY),
+        ]);
+      }
     }
-    for (var i = 0; i < pts.length; i++) {
-      final p = 0.5 + 0.5 * math.sin((idle * 2 + i / 6) * 2 * math.pi);
-      canvas.drawCircle(pts[i], 2.4 + 1.2 * p, Paint()..color = _sky.withValues(alpha: (0.6 + 0.4 * p) * (1 - on)));
+    final tracePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..color = ink.withValues(alpha: 0.75);
+    for (var t = 0; t < traces.length; t++) {
+      final pts = traces[t];
+      final path = Path()..moveTo(pts[0].dx, pts[0].dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(path, tracePaint);
+      canvas.drawCircle(pts.last, 2.8, Paint()..color = ink);
+      canvas.drawCircle(pts.last, 1.3, Paint()..color = Color.lerp(_navy, Colors.white, on)!);
+      // Travelling data dot.
+      final f = (idle * 1.4 + t / traces.length) % 1.0;
+      final seg = (f * (pts.length - 1)).floor().clamp(0, pts.length - 2);
+      final at = Offset.lerp(pts[seg], pts[seg + 1], f * (pts.length - 1) - seg)!;
+      canvas.drawCircle(at, 2, Paint()..color = Colors.white.withValues(alpha: 0.9 * (1 - on)));
     }
-    // Prompt "ITMS >_" with blinking cursor.
+
+    // Gear (spins up while booting) with a small inner gear.
+    final spin = orbit * 2 * math.pi * 3 + boot * boot * math.pi * 4;
+    canvas.drawPath(_gear(sc, gr, 10, spin), Paint()..color = ink);
+    canvas.drawCircle(sc, gr * 0.62, Paint()..color = Color.lerp(const Color(0xFF0A2440), Colors.white, on)!);
+    canvas.drawCircle(
+      sc,
+      gr * 0.62,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = ink,
+    );
     final tp = TextPainter(
       text: TextSpan(
-        text: 'ITMS',
+        text: 'IT',
         style: TextStyle(
           fontFamily: 'Cairo',
           fontWeight: FontWeight.w800,
-          fontSize: screen.height * 0.26,
-          letterSpacing: 2,
-          color: Color.lerp(Colors.white, const Color(0xFF0F2942), on),
+          fontSize: gr * 0.78,
+          color: Color.lerp(Colors.white, _navy, on),
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    final tpos = Offset(screen.center.dx - tp.width / 2 - 6, screen.center.dy - tp.height / 2);
-    tp.paint(canvas, tpos);
-    if ((idle * 4).floor().isEven || boot > 0) {
-      canvas.drawRect(
-        Rect.fromLTWH(tpos.dx + tp.width + 4, tpos.dy + tp.height * 0.2, 4, tp.height * 0.62),
-        Paint()..color = Color.lerp(_sky, const Color(0xFF0F2942), on)!,
-      );
-    }
-    // Power-on flash.
+    tp.paint(canvas, sc - Offset(tp.width / 2, tp.height / 2));
+
+    // Scan line + power-on flash.
+    final scanY = screen.top + screen.height * ((idle * 1.5) % 1.0);
+    canvas.drawRect(Rect.fromLTWH(screen.left, scanY, screen.width, 2), Paint()..color = _sky.withValues(alpha: 0.2 * (1 - on)));
     if (boot > 0) {
-      final f = math.sin(boot * math.pi);
-      canvas.drawRect(screen, Paint()..color = Colors.white.withValues(alpha: 0.55 * f));
+      canvas.drawRect(screen, Paint()..color = Colors.white.withValues(alpha: 0.5 * math.sin(boot * math.pi)));
     }
     canvas.restore();
 
@@ -824,5 +980,6 @@ class _ComputerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ComputerPainter old) => old.idle != idle || old.boot != boot || old.hover != hover;
+  bool shouldRepaint(covariant _ComputerPainter old) =>
+      old.idle != idle || old.orbit != orbit || old.boot != boot || old.hover != hover;
 }
