@@ -2,18 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/config/app_config.dart';
-import '../../core/config/branches.dart';
-import '../../core/config/org_settings.dart';
 import '../../core/storage/local_store.dart';
 
 /// Where payment requests go and which WhatsApp number vendors talk to
@@ -45,7 +39,23 @@ class PaymentRequestData {
     this.preparedBy = '',
     this.purpose = 'مقابل مشتريات قسم تقنية المعلومات',
     this.requestLabel = 'رقم طلب الموظف',
+    this.company = '',
+    this.beneficiaryAccount = '',
+    this.statement = '',
+    this.attachments = const ['فاتورة'],
   });
+
+  /// The group company the form is issued for (its name, as printed).
+  final String company;
+
+  /// The beneficiary's account, typed by the requester.
+  final String beneficiaryAccount;
+
+  /// "الغرض" on the company form ("عبارة عن فاتورة إنترنت … لشهر نوفمبر 2026").
+  final String statement;
+
+  /// "المستندات المرفقة" on the company form.
+  final List<String> attachments;
 
   /// What the payment is for (one line of the letter to accounting).
   final String purpose;
@@ -98,194 +108,14 @@ final _d = intl.DateFormat('yyyy/MM/dd');
 final _money = intl.NumberFormat('#,##0.00');
 String money(double v, [String currency = '']) => '${_money.format(v)}${currency.isEmpty ? '' : ' $currency'}';
 
-const _navy = PdfColor.fromInt(0xFF0F2942);
-const _soft = PdfColor.fromInt(0xFFF1F5FA);
-const _line = PdfColor.fromInt(0xFFCBD5E1);
-
-/// The payment request form (A4, Arabic). An invoice that is an image is
-/// added as a second page so the form stands on its own when printed.
-Future<Uint8List> buildPaymentRequestPdf(PaymentRequestData p, {Uint8List? invoiceImage}) async {
-  final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-400.ttf'));
-  final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-700.ttf'));
-  final doc = pw.Document(
-    theme: pw.ThemeData.withFont(base: regular, bold: bold),
-    title: 'طلب صرف ${p.number}',
-    author: AppConfig.appName,
-  );
-  const small = pw.TextStyle(fontSize: 9, color: PdfColors.grey700);
-
-  pw.Widget field(String k, String v) => pw.Expanded(
-    child: pw.Container(
-      padding: const pw.EdgeInsets.all(6),
-      decoration: pw.BoxDecoration(border: pw.Border.all(color: _line)),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(k, style: small),
-          pw.Text(v.isEmpty ? '-' : v, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5)),
-        ],
-      ),
-    ),
-  );
-
-  pw.Widget sign(String role) => pw.Expanded(
-    child: pw.Container(
-      margin: const pw.EdgeInsets.symmetric(horizontal: 4),
-      padding: const pw.EdgeInsets.all(8),
-      height: 70,
-      decoration: pw.BoxDecoration(border: pw.Border.all(color: _line)),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text(role, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10)),
-          pw.Text('الاسم: ..................  التوقيع: ..............', style: small),
-        ],
-      ),
-    ),
-  );
-
-  doc.addPage(
-    pw.Page(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(28),
-      textDirection: pw.TextDirection.rtl,
-      build: (ctx) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: pw.BoxDecoration(color: _navy, borderRadius: pw.BorderRadius.circular(8)),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'نموذج طلب صرف',
-                      style: pw.TextStyle(color: PdfColors.white, fontSize: 18, fontWeight: pw.FontWeight.bold),
-                    ),
-                    pw.Text(
-                      '${OrgSettings.printedHeader} • ${Branches.label(p.branch)}',
-                      style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
-                    ),
-                  ],
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      p.number,
-                      style: pw.TextStyle(color: PdfColors.white, fontSize: 13, fontWeight: pw.FontWeight.bold),
-                    ),
-                    pw.Text(_d.format(p.date), style: const pw.TextStyle(color: PdfColors.white, fontSize: 9)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          pw.SizedBox(height: 14),
-          pw.Row(
-            children: [
-              field('الجهة الطالبة', 'قسم تقنية المعلومات'),
-              field('المستفيد (المورد)', p.vendorName),
-              field('هاتف المورد', p.vendorPhone),
-            ],
-          ),
-          pw.Row(
-            children: [
-              field(p.requestLabel, p.requestCode),
-              field('الموظف', [p.employee, p.department].where((x) => x.isNotEmpty).join(' — ')),
-              field(
-                'فاتورة المورد',
-                [p.invoiceNumber, if (p.invoiceDate != null) _d.format(p.invoiceDate!)].where((x) => x.isNotEmpty).join(' — '),
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-          pw.TableHelper.fromTextArray(
-            headers: const ['#', 'البيان', 'الكمية', 'سعر الوحدة', 'الإجمالي'],
-            data: [
-              for (var i = 0; i < p.lines.length; i++)
-                [
-                  '${i + 1}',
-                  p.lines[i].description,
-                  '${p.lines[i].quantity}',
-                  p.lines[i].unitPrice == null ? '-' : money(p.lines[i].unitPrice!),
-                  p.lines[i].total == null ? '-' : money(p.lines[i].total!),
-                ],
-            ],
-            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10, color: PdfColors.white),
-            headerDecoration: const pw.BoxDecoration(color: _navy),
-            cellStyle: const pw.TextStyle(fontSize: 10),
-            cellAlignment: pw.Alignment.centerRight,
-            columnWidths: {
-              0: const pw.FixedColumnWidth(24),
-              1: const pw.FlexColumnWidth(5),
-              2: const pw.FixedColumnWidth(50),
-              3: const pw.FixedColumnWidth(80),
-              4: const pw.FixedColumnWidth(90),
-            },
-            oddRowDecoration: const pw.BoxDecoration(color: _soft),
-            border: pw.TableBorder.all(color: _line, width: 0.5),
-          ),
-          pw.SizedBox(height: 8),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(color: _soft, borderRadius: pw.BorderRadius.circular(6)),
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text('المبلغ المطلوب صرفه', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
-                pw.Text(money(p.amount, p.currency), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 14)),
-              ],
-            ),
-          ),
-          if (p.notes.isNotEmpty) ...[pw.SizedBox(height: 8), pw.Text('ملاحظات: ${p.notes}', style: const pw.TextStyle(fontSize: 10))],
-          pw.SizedBox(height: 6),
-          pw.Text('مرفق: فاتورة المورد.', style: small),
-          pw.Spacer(),
-          pw.Row(
-            children: [
-              sign('أعدّه: ${p.preparedBy.isEmpty ? 'قسم تقنية المعلومات' : p.preparedBy}'),
-              sign('مدير تقنية المعلومات'),
-              sign('الحسابات'),
-              sign('الاعتماد'),
-            ],
-          ),
-          pw.SizedBox(height: 8),
-          pw.Text('صادر من ${AppConfig.appName} — ${_d.format(DateTime.now())}', style: small, textAlign: pw.TextAlign.center),
-        ],
-      ),
-    ),
-  );
-  if (invoiceImage != null) {
-    doc.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(24),
-        textDirection: pw.TextDirection.rtl,
-        build: (ctx) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Text('مرفق طلب الصرف ${p.number}: فاتورة المورد ${p.vendorName}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 8),
-            pw.Expanded(child: pw.Image(pw.MemoryImage(invoiceImage), fit: pw.BoxFit.contain)),
-          ],
-        ),
-      ),
-    );
-  }
-  return doc.save();
-}
-
 /// The e-mail to accounting: a short Arabic letter with the details table.
 EmailDraft paymentRequestEmail(PaymentRequestData p, {required String to, required List<EmailAttachment> attachments}) {
   final rows = <(String, String)>[
     ('رقم طلب الصرف', p.number),
     ('التاريخ', _d.format(p.date)),
+    if (p.company.isNotEmpty) ('الشركة', p.company),
     ('المستفيد (المورد)', p.vendorName),
+    if (p.beneficiaryAccount.isNotEmpty) ('رقم حساب المستفيد', p.beneficiaryAccount),
     if (p.vendorPhone.isNotEmpty) ('هاتف المورد', p.vendorPhone),
     if (p.requestCode.isNotEmpty && p.requestCode != '-') (p.requestLabel, p.requestCode),
     if (p.employee.isNotEmpty) ('الموظف', [p.employee, p.department].where((x) => x.isNotEmpty).join(' — ')),

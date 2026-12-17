@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'application.dart';
 import 'domain.dart';
+import 'financial_approval_fields.dart';
 import 'inquiry.dart';
 import 'payment_request.dart';
 import 'signers.dart' show StoredImage;
@@ -282,6 +283,8 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
   final _amount = TextEditingController();
   final _currency = TextEditingController();
   final _notes = TextEditingController();
+  final _account = TextEditingController();
+  String? _company;
   String? _filled;
   bool _reading = false;
 
@@ -291,6 +294,9 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
     _filled = sig;
     if (d.amount > 0) _amount.text = d.amount.toStringAsFixed(2);
     _currency.text = d.currency;
+    if (_account.text.isEmpty) _account.text = d.beneficiaryAccount;
+    final v = ref.read(vendorsRepo).byId(q.vendorId);
+    _company ??= q.paymentCompany ?? v?.paymentCompany;
   }
 
   @override
@@ -298,8 +304,14 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
     final q = (ref.watch(inquiriesProvider).value ?? const <VendorInquiry>[]).where((x) => x.id == widget.inquiryId).firstOrNull;
     if (q == null) return const EmptyState('الاستفسار غير موجود');
     final a = ref.read(procurementActionsProvider);
-    final d = a.paymentRequestFor(q);
-    _fill(d, q);
+    _fill(a.paymentRequestFor(q), q);
+    final d = a.paymentRequestFor(
+      q,
+      amount: double.tryParse(_amount.text.replaceAll(',', '').trim()),
+      currency: _currency.text.trim(),
+      company: _company,
+      account: _account.text,
+    );
     final to = PaymentSettings.accountsEmail(ref.watch(storeProvider));
     Widget kv(String k, String v) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -376,6 +388,7 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
               flex: 2,
               child: TextField(
                 controller: _amount,
+                onChanged: (_) => setState(() {}),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'المبلغ المطلوب صرفه'),
               ),
@@ -384,10 +397,19 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
             Expanded(
               child: TextField(
                 controller: _currency,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(labelText: 'العملة'),
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        FinancialApprovalFields(
+          data: d,
+          company: _company,
+          onCompany: (v) => setState(() => _company = v),
+          account: _account,
+          onChanged: () => setState(() {}),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -397,7 +419,7 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'سيُفتح بريد جديد في برنامج البريد لديك موجّه لقسم الحسابات، ومرفق به نموذج طلب الصرف (PDF) وفاتورة المورد. راجعه ثم اضغط إرسال.',
+          'سيُفتح بريد جديد في برنامج البريد لديك موجّه لقسم الحسابات، ومرفق به التصديق المالي (PDF) وفاتورة المورد. راجعه ثم اضغط إرسال.',
           style: TextStyle(fontSize: 12, color: AppColors.muted),
         ),
         const SizedBox(height: 16),
@@ -408,7 +430,14 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
             final amount = double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
             final n = await runAction(
               context,
-              () => a.sendPaymentRequest(q, amount: amount, currency: _currency.text.trim(), notes: _notes.text),
+              () => a.sendPaymentRequest(
+                q,
+                amount: amount,
+                currency: _currency.text.trim(),
+                notes: _notes.text,
+                company: _company,
+                account: _account.text,
+              ),
             );
             if (n != null && context.mounted) {
               showToast(context, 'جُهّز طلب الصرف $n: اضغط إرسال في برنامج البريد');

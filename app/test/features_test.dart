@@ -565,7 +565,26 @@ void main() {
     await expectLater(a.sendPaymentRequest(inv, amount: 1300), throwsA(isA<StateError>()));
     store.setMeta(PaymentSettings.accountsKey, 'accounts@example.com');
 
-    final n = await a.sendPaymentRequest(inv, amount: 1300, currency: 'USD', notes: 'تحويل بنكي');
+    await expectLater(a.sendPaymentRequest(inv, amount: 1300, currency: 'USD'), throwsStateError); // no company chosen
+    OrgData.saveLookupLabels('company', ['الشركة التجريبية للتجارة', 'الشركة التجريبية للخدمات']);
+    final company = OrgData.options('company').keys.first;
+    await expectLater(a.sendPaymentRequest(inv, amount: 1300, currency: 'USD', company: company), throwsStateError); // no account
+    expect(drafts, isEmpty);
+    final form = a.paymentRequestFor(inv, amount: 1300, currency: 'USD', company: company, account: '0000-1111 – البنك التجريبي');
+    expect(form.company, OrgData.label('company', company));
+    expect(form.statement, startsWith('عبارة عن قيمة'));
+    final n = await a.sendPaymentRequest(
+      inv,
+      amount: 1300,
+      currency: 'USD',
+      notes: 'تحويل بنكي',
+      company: company,
+      account: '0000-1111 – البنك التجريبي',
+    );
+    // Remembered on the vendor for the next form.
+    expect(c.read(vendorsRepo).byId(vendor.id)!.bankAccount, '0000-1111 – البنك التجريبي');
+    expect(c.read(vendorsRepo).byId(vendor.id)!.paymentCompany, company);
+    expect(a.paymentRequestFor(c.read(inquiriesRepo).byId(q.id)!).beneficiaryAccount, '0000-1111 – البنك التجريبي');
     expect(n, 'PR-${DateTime.now().year}-00001');
     final mail = drafts.single;
     expect(mail.to, 'accounts@example.com');
@@ -864,9 +883,20 @@ void main() {
 
     await expectLater(a.requestPayment(b), throwsStateError); // no accounts e-mail yet
     store.setMeta(PaymentSettings.accountsKey, 'accounts@example.com');
-    final n = await a.requestPayment(b);
+    await expectLater(a.requestPayment(b), throwsStateError); // company not chosen, no account
+    OrgData.saveLookupLabels('company', ['الشركة التجريبية للتجارة', 'الشركة التجريبية للخدمات']);
+    final company = OrgData.options('company').keys.last;
+    final n = await a.requestPayment(b, company: company, account: '2222-3333 – البنك التجريبي');
     expect(n, startsWith('PR-'));
     final saved = c.read(billsRepo).byId(b.id)!;
+    expect(saved.paymentCompany, company);
+    expect(saved.paymentAccount, '2222-3333 – البنك التجريبي');
+    final form = a.paymentRequestFor(saved);
+    expect(form.company, OrgData.label('company', company));
+    expect(form.statement, 'عبارة عن فاتورة إنترنت مزود الإنترنت التجريبي لشهر نوفمبر 2026');
+    expect(c.read(vendorsRepo).byId(isp.id)!.bankAccount, '2222-3333 – البنك التجريبي');
+    final pdf = await a.combinedApprovals([saved]);
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
     expect(saved.status, BillStatus.paymentRequested);
     expect(saved.paymentNumber, n);
     expect(drafts.single.to, 'accounts@example.com');

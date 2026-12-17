@@ -1759,6 +1759,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
   late final _terms = TextEditingController(text: widget.existing?.terms);
   late final _notes = TextEditingController(text: widget.existing?.notes);
   late String _bills = widget.existing?.billService ?? '';
+  late final _account = TextEditingController(text: widget.existing?.bankAccount);
 
   @override
   Widget build(BuildContext context) {
@@ -1846,6 +1847,14 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
           ),
         const SizedBox(height: 12),
         TextField(
+          controller: _account,
+          decoration: const InputDecoration(
+            labelText: 'رقم حساب المستفيد (للتصديق المالي)',
+            hintText: 'رقم الحساب – اسم البنك، أو طريقة السداد',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
           controller: _terms,
           decoration: const InputDecoration(labelText: 'شروط التوريد (مدة التوريد، الضمان، الدفع)'),
         ),
@@ -1883,6 +1892,8 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
                   terms: _terms.text.trim(),
                   notes: _notes.text.trim(),
                   billService: _bills,
+                  bankAccount: _account.text.trim(),
+                  paymentCompany: widget.existing?.paymentCompany ?? '',
                 );
                 final ok = await runAction(context, () async {
                   await ref.read(procurementActionsProvider).saveVendor(v);

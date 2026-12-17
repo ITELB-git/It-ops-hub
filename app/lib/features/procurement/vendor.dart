@@ -15,6 +15,8 @@ class Vendor implements Entity {
     this.terms = '',
     this.notes = '',
     this.billService = '',
+    this.bankAccount = '',
+    this.paymentCompany = '',
   });
 
   @override
@@ -31,6 +33,27 @@ class Vendor implements Entity {
   /// 'internet' or 'sims' when the vendor bills the IT department every month
   /// (its bills arriving by WhatsApp or e-mail are registered automatically).
   final String billService;
+
+  /// Beneficiary account last typed on a payment request for this vendor.
+  final String bankAccount;
+
+  /// Group company (lookup 'company') last used on its payment requests.
+  final String paymentCompany;
+
+  Vendor copyWith({String? whatsapp, String? bankAccount, String? paymentCompany}) => Vendor(
+    id: id,
+    name: name,
+    type: type,
+    contactName: contactName,
+    phone: phone,
+    email: email,
+    whatsapp: whatsapp ?? this.whatsapp,
+    terms: terms,
+    notes: notes,
+    billService: billService,
+    bankAccount: bankAccount ?? this.bankAccount,
+    paymentCompany: paymentCompany ?? this.paymentCompany,
+  );
 
   String get typeLabel => OrgData.label('vendor_type', type);
   String get contact => [
@@ -51,6 +74,8 @@ class Vendor implements Entity {
     terms: s(j, 'sla_terms'),
     notes: s(j, 'contract_notes'),
     billService: s(j, 'bill_service'),
+    bankAccount: s(j, 'bank_account'),
+    paymentCompany: s(j, 'payment_company'),
   );
 
   static String? _b(String v) => v.trim().isEmpty ? null : v.trim();
@@ -67,6 +92,8 @@ class Vendor implements Entity {
     'sla_terms': _b(terms),
     'contract_notes': _b(notes),
     'bill_service': _b(billService),
+    'bank_account': _b(bankAccount),
+    'payment_company': _b(paymentCompany),
   };
 }
 

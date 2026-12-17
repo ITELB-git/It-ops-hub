@@ -13,6 +13,8 @@ import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json.dart';
+import '../procurement/application.dart' show rememberPaymentDetails;
+import '../procurement/financial_approval.dart';
 import '../procurement/payment_request.dart';
 import '../procurement/vendor.dart';
 
@@ -79,6 +81,8 @@ class TelecomBill implements Entity {
     this.paymentTo,
     this.paidAt,
     this.notes = '',
+    this.paymentCompany,
+    this.paymentAccount,
   });
 
   @override
@@ -104,6 +108,8 @@ class TelecomBill implements Entity {
   final String? paymentTo;
   final DateTime? paidAt;
   final String notes;
+  final String? paymentCompany; // lookup 'company' code printed on the form
+  final String? paymentAccount; // beneficiary account printed on the form
 
   /// Who issued it: the vendor, else the telecom company, else what was read.
   String get issuer {
@@ -150,6 +156,8 @@ class TelecomBill implements Entity {
     paymentTo: sn(j, 'payment_request_to'),
     paidAt: dt(j, 'paid_at'),
     notes: s(j, 'notes'),
+    paymentCompany: sn(j, 'payment_company'),
+    paymentAccount: sn(j, 'payment_account'),
   );
 
   @override
@@ -176,6 +184,8 @@ class TelecomBill implements Entity {
     'payment_request_to': paymentTo,
     'paid_at': paidAt?.toUtc().toIso8601String(),
     'notes': notes.isEmpty ? null : notes,
+    'payment_company': paymentCompany,
+    'payment_account': paymentAccount,
   };
 
   TelecomBill copyWith({
@@ -196,6 +206,8 @@ class TelecomBill implements Entity {
     String? paymentTo,
     DateTime? paidAt,
     String? notes,
+    String? paymentCompany,
+    String? paymentAccount,
   }) => TelecomBill(
     id: id,
     service: service ?? this.service,
@@ -219,6 +231,8 @@ class TelecomBill implements Entity {
     paymentTo: paymentTo ?? this.paymentTo,
     paidAt: paidAt ?? this.paidAt,
     notes: notes ?? this.notes,
+    paymentCompany: paymentCompany ?? this.paymentCompany,
+    paymentAccount: paymentAccount ?? this.paymentAccount,
   );
 
   /// Fills the empty fields from what was read on the bill.
@@ -335,8 +349,10 @@ class BillActions {
   }
 
   /// What the payment request will say.
-  PaymentRequestData paymentRequestFor(TelecomBill b, {String number = '—'}) {
+  PaymentRequestData paymentRequestFor(TelecomBill b, {String number = '—', String? company, String? account, DateTime? date}) {
     final v = b.vendorId == null ? null : ref.read(vendorsRepo).byId(b.vendorId!);
+    final last = _lastPaid(b);
+    final short = b.provider.isNotEmpty ? OrgData.label('sim_provider', b.provider) : b.issuer;
     final month = b.month == null ? '' : '${b.month!.year}/${b.month!.month.toString().padLeft(2, '0')}';
     final lines = <PaymentLine>[
       for (final x in (b.reading?['lines'] as List?) ?? const [])
@@ -354,8 +370,13 @@ class BillActions {
       );
     }
     return PaymentRequestData(
+      company: paymentCompanyName(company ?? b.paymentCompany ?? last?.paymentCompany ?? v?.paymentCompany),
+      beneficiaryAccount: (account ?? b.paymentAccount ?? last?.paymentAccount ?? v?.bankAccount ?? '').trim(),
+      statement:
+          'عبارة عن فاتورة ${b.service == BillService.internet ? 'إنترنت' : 'شرائح'} $short'
+          '${b.month == null ? '' : ' لشهر ${arabicMonth(b.month!)}'}',
       number: number,
-      date: DateTime.now(),
+      date: date ?? DateTime.now(),
       branch: b.branch.isEmpty ? Branches.first : b.branch,
       vendorName: b.issuer,
       vendorPhone: v == null ? '' : (v.whatsapp.isNotEmpty ? v.whatsapp : v.phone),
@@ -373,7 +394,7 @@ class BillActions {
 
   /// Fills the payment request, prepares the e-mail to accounting with the
   /// form and the bill attached, and opens it: the person only presses Send.
-  Future<String> requestPayment(TelecomBill b) async {
+  Future<String> requestPayment(TelecomBill b, {String? company, String? account}) async {
     await _need('إعداد طلبات الصرف');
     if (b.status == BillStatus.received || b.status == BillStatus.disputed) throw StateError('راجع الفاتورة أولاً');
     if (b.amount == null || b.amount! <= 0) throw StateError('اكتب مبلغ الفاتورة');
@@ -384,15 +405,16 @@ class BillActions {
       final c = ref.read(supabaseProvider);
       number = c != null ? '${await c.rpc('next_payment_request_number')}' : _nextLocalNumber();
     }
-    final data = paymentRequestFor(b, number: number);
+    final data = paymentRequestFor(b, number: number, company: company, account: account);
+    checkFinancialApproval(data);
     final file = b.fileKey == null ? null : await ref.read(storedFilesProvider).get(b.fileKey!);
     final isImage = (b.fileMime ?? '').startsWith('image/');
-    final pdf = await buildPaymentRequestPdf(data, invoiceImage: isImage ? file : null);
+    final pdf = await buildFinancialApprovalPdf([FinancialApproval.of(data)], invoices: [isImage ? file : null]);
     final draft = paymentRequestEmail(
       data,
       to: to,
       attachments: [
-        EmailAttachment('طلب_صرف_$number.pdf', pdf, 'application/pdf'),
+        EmailAttachment('تصديق_مالي_$number.pdf', pdf, 'application/pdf'),
         if (file != null)
           EmailAttachment('فاتورة_$number.${StoredFiles.extOf(b.fileMime ?? 'image/jpeg')}', file, b.fileMime ?? 'image/jpeg'),
       ],
@@ -405,10 +427,45 @@ class BillActions {
         paymentNumber: number,
         paymentRequestedAt: DateTime.now(),
         paymentTo: to,
+        paymentCompany: company ?? b.paymentCompany ?? _lastPaid(b)?.paymentCompany,
+        paymentAccount: data.beneficiaryAccount,
       ),
     );
+    await rememberPaymentDetails(ref, b.vendorId, company: company, account: data.beneficiaryAccount);
     await _log('طلب صرف فاتورة شهرية', '$number — ${b.issuer} — ${money(b.amount!, b.currency)} — $to');
     return number;
+  }
+
+  /// The latest earlier bill of the same issuer that had a payment request:
+  /// its company and beneficiary account are used again.
+  TelecomBill? _lastPaid(TelecomBill b) {
+    final same =
+        ref
+            .read(billsRepo)
+            .list()
+            .where(
+              (x) =>
+                  x.id != b.id &&
+                  x.paymentAccount != null &&
+                  (b.vendorId != null
+                      ? x.vendorId == b.vendorId
+                      : (b.provider.isNotEmpty && x.provider == b.provider && x.service == b.service)),
+            )
+            .toList()
+          ..sort((x, y) => (y.paymentRequestedAt ?? DateTime(0)).compareTo(x.paymentRequestedAt ?? DateTime(0)));
+    return same.firstOrNull;
+  }
+
+  /// One PDF with the company form of every bill given that has had a
+  /// payment request (as the accounts department files them each month).
+  Future<Uint8List> combinedApprovals(List<TelecomBill> bills) async {
+    final forms = [
+      for (final b in bills)
+        if (b.paymentNumber != null)
+          FinancialApproval.of(paymentRequestFor(b, number: b.paymentNumber!, date: b.paymentRequestedAt?.toLocal())),
+    ];
+    if (forms.isEmpty) throw StateError('لا توجد فواتير أُرسل لها طلب صرف');
+    return buildFinancialApprovalPdf(forms);
   }
 
   /// Standalone numbering, shared with purchase payment requests.

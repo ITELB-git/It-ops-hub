@@ -10,7 +10,12 @@ import '../../core/io/stored_files.dart';
 import '../../core/security/rbac.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
-import '../procurement/payment_request.dart' show money;
+
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
+
+import '../procurement/financial_approval_fields.dart';
+import '../procurement/payment_request.dart' show PaymentSettings, money;
 import 'bills.dart';
 
 final _fmt = intl.DateFormat('yyyy/MM/dd');
@@ -109,6 +114,20 @@ class _BillsViewState extends ConsumerState<BillsView> {
             ),
             if (canWrite)
               FilledButton.icon(onPressed: () => _upload(context), icon: const Icon(Icons.upload_file), label: const Text('رفع فاتورة')),
+            if (list.any((b) => b.paymentNumber != null))
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final bytes = await runAction(context, () => ref.read(billActionsProvider).combinedApprovals(list));
+                  if (bytes == null) return;
+                  await Printing.layoutPdf(
+                    onLayout: (_) async => bytes,
+                    name: 'التصديقات_المالية_المجمعة.pdf',
+                    format: PdfPageFormat.letter,
+                  );
+                },
+                icon: const Icon(Icons.print_outlined),
+                label: Text('التصديقات المجمعة (${list.where((b) => b.paymentNumber != null).length})'),
+              ),
           ],
         ),
         const SizedBox(height: 8),
@@ -284,12 +303,7 @@ class _BillCard extends ConsumerWidget {
                   ),
                 if (canWrite && (b.status == BillStatus.checked || b.status == BillStatus.paymentRequested))
                   FilledButton.icon(
-                    onPressed: () async {
-                      final n = await runAction(context, () => a.requestPayment(b));
-                      if (n != null && context.mounted) {
-                        showToast(context, 'طلب الصرف $n جاهز في برنامج البريد. اضغط إرسال فقط');
-                      }
-                    },
+                    onPressed: () => openBillPayment(context, b),
                     icon: const Icon(Icons.outgoing_mail),
                     label: Text(b.status == BillStatus.paymentRequested ? 'إعادة فتح طلب الصرف' : 'طلب صرف للحسابات'),
                   ),
@@ -334,6 +348,65 @@ Future<void> showBillFile(BuildContext context, TelecomBill b) => showDialog<voi
     },
   ),
 );
+
+/// The company form for a bill: choose the company, check the account, send.
+Future<void> openBillPayment(BuildContext context, TelecomBill b) =>
+    showAdaptiveForm<void>(context, title: 'طلب صرف — ${b.issuer}', builder: (_) => _BillPayment(b));
+
+class _BillPayment extends ConsumerStatefulWidget {
+  const _BillPayment(this.bill);
+  final TelecomBill bill;
+  @override
+  ConsumerState<_BillPayment> createState() => _BillPaymentState();
+}
+
+class _BillPaymentState extends ConsumerState<_BillPayment> {
+  late final _a = ref.read(billActionsProvider);
+  late final _first = _a.paymentRequestFor(widget.bill);
+  late final _account = TextEditingController(text: _first.beneficiaryAccount);
+  late String? _company = widget.bill.paymentCompany;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.bill;
+    final d = _a.paymentRequestFor(b, company: _company, account: _account.text);
+    final to = PaymentSettings.accountsEmail(ref.watch(storeProvider));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'إلى: ${to.isEmpty ? 'لم يُحدد بريد الحسابات (الإعدادات ← إعدادات الجهة)' : to}',
+          style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+        ),
+        const SizedBox(height: 10),
+        FinancialApprovalFields(
+          data: d,
+          company: _company,
+          onCompany: (v) => setState(() => _company = v),
+          account: _account,
+          onChanged: () => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'سيُفتح بريد جديد موجّه لقسم الحسابات ومرفق به التصديق المالي (PDF) والفاتورة. راجعه ثم اضغط إرسال.',
+          style: TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          icon: const Icon(Icons.outgoing_mail),
+          label: const Padding(padding: EdgeInsets.all(8), child: Text('تجهيز البريد للحسابات')),
+          onPressed: () async {
+            final n = await runAction(context, () => _a.requestPayment(b, company: _company, account: _account.text));
+            if (n != null && context.mounted) {
+              showToast(context, 'طلب الصرف $n جاهز في برنامج البريد. اضغط إرسال فقط');
+              Navigator.pop(context);
+            }
+          },
+        ),
+      ],
+    );
+  }
+}
 
 Future<void> openBillForm(BuildContext context, TelecomBill b) =>
     showAdaptiveForm<void>(context, title: 'مراجعة الفاتورة — ${b.issuer}', builder: (_) => _BillForm(b));

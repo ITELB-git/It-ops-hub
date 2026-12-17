@@ -120,6 +120,15 @@ void main() {
       await tester.tap(find.descendant(of: find.byType(SegmentedButton<int>), matching: find.text('الفواتير الشهرية')));
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_bills.png'));
+      // The company form for a checked bill.
+      final pay = find.text('طلب صرف للحسابات');
+      await tester.ensureVisible(pay.first);
+      await tester.pumpAndSettle();
+      await tester.tap(pay.first);
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_bill_payment.png'));
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
 
       // Strategy: a plan opened with its progress log, then the training tab.
       c.read(routerProvider).go('/strategy');

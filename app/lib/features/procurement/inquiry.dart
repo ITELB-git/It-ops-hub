@@ -78,6 +78,8 @@ class VendorInquiry implements Entity {
     this.paymentNumber,
     this.paymentSentAt,
     this.paymentTo,
+    this.paymentCompany,
+    this.paymentAccount,
     required this.createdAt,
   });
 
@@ -100,6 +102,8 @@ class VendorInquiry implements Entity {
   final String? paymentNumber;
   final DateTime? paymentSentAt;
   final String? paymentTo;
+  final String? paymentCompany; // lookup 'company' code printed on the form
+  final String? paymentAccount; // beneficiary account printed on the form
   final DateTime createdAt;
 
   DateTime? get lastReplyAt => replies.isEmpty ? null : replies.last.at;
@@ -119,6 +123,8 @@ class VendorInquiry implements Entity {
     String? paymentNumber,
     DateTime? paymentSentAt,
     String? paymentTo,
+    String? paymentCompany,
+    String? paymentAccount,
   }) => VendorInquiry(
     id: id,
     requestId: requestId,
@@ -138,6 +144,8 @@ class VendorInquiry implements Entity {
     paymentNumber: paymentNumber ?? this.paymentNumber,
     paymentSentAt: paymentSentAt ?? this.paymentSentAt,
     paymentTo: paymentTo ?? this.paymentTo,
+    paymentCompany: paymentCompany ?? this.paymentCompany,
+    paymentAccount: paymentAccount ?? this.paymentAccount,
     createdAt: createdAt,
   );
 
@@ -163,6 +171,8 @@ class VendorInquiry implements Entity {
     paymentNumber: sn(j, 'payment_request_number'),
     paymentSentAt: dt(j, 'payment_request_sent_at'),
     paymentTo: sn(j, 'payment_request_to'),
+    paymentCompany: sn(j, 'payment_company'),
+    paymentAccount: sn(j, 'payment_account'),
     createdAt: dt(j, 'created_at') ?? DateTime.now(),
   );
 
@@ -187,6 +197,8 @@ class VendorInquiry implements Entity {
     'payment_request_number': paymentNumber,
     'payment_request_sent_at': paymentSentAt?.toUtc().toIso8601String(),
     'payment_request_to': paymentTo,
+    'payment_company': paymentCompany,
+    'payment_account': paymentAccount,
     'created_at': createdAt.toUtc().toIso8601String(),
   };
 }

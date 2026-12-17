@@ -23,7 +23,8 @@ The `service_role` key is never placed in the app.
 | `backend/supabase/migrations/20261217000008_employee_file.sql` | Group companies (lookup `company`), work / personal phones, e-mail and Odoo/SAP accounts with their creator |
 | `backend/supabase/migrations/20261217000009_strategy.sql` | Department strategy: `strategies`, `strategy_goals`, `strategy_progress`, `training_lessons`, `employee_training` |
 | `backend/supabase/migrations/20261217000010_sim_types.sql` | SIM type `gps` |
-| `backend/supabase/migrations/20261217000011_telecom_bills.sql` | Monthly internet / SIM bills `telecom_bills`, `vendors.bill_service`, e-mail channel in `inbound_messages`, `org_settings.payment_request_template` |
+| `backend/supabase/migrations/20261217000011_telecom_bills.sql` | Monthly internet / SIM bills `telecom_bills`, `vendors.bill_service`, e-mail channel in `inbound_messages`, (company form columns reserved, dropped in 000012) |
+| `backend/supabase/migrations/20261217000012_financial_approval.sql` | Company payment form "تصديق مالي": `vendors.bank_account` / `payment_company`, `payment_company` / `payment_account` on `telecom_bills` and `vendor_inquiries` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 

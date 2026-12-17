@@ -14,6 +14,7 @@ import '../devices/application.dart';
 import '../devices/domain.dart';
 import '../employees/domain.dart';
 import 'domain.dart';
+import 'financial_approval.dart';
 import 'inquiry.dart';
 import 'payment_request.dart';
 import 'vendor.dart';
@@ -627,7 +628,15 @@ class ProcurementActions {
 
   /// What the payment request will say, filled from the request, the vendor
   /// and the invoice reading (shown to the person before it is e-mailed).
-  PaymentRequestData paymentRequestFor(VendorInquiry q, {String number = '—', double? amount, String? currency, String notes = ''}) {
+  PaymentRequestData paymentRequestFor(
+    VendorInquiry q, {
+    String number = '—',
+    double? amount,
+    String? currency,
+    String notes = '',
+    String? company,
+    String? account,
+  }) {
     final r = q.requestId == null ? null : ref.read(requestsRepo).byId(q.requestId!);
     final v = ref.read(vendorsRepo).byId(q.vendorId);
     final e = r == null ? null : ref.read(employeesRepo).byId(r.employeeId);
@@ -644,7 +653,18 @@ class ProcurementActions {
     ];
     final total = amount ?? q.amount ?? (reading?['total'] as num?)?.toDouble() ?? 0;
     if (lines.isEmpty && r != null) lines.add(PaymentLine(r.title, r.quantity, r.quantity > 0 ? total / r.quantity : null, total));
+    final items = [for (final l in lines) l.description.trim()].where((x) => x.isNotEmpty).toList();
+    final what = items.isEmpty
+        ? 'مشتريات'
+        : items.length <= 3
+        ? items.join('، ')
+        : '${items.take(3).join('، ')} وأصناف أخرى';
+    final invoiceNo = '${reading?['invoice_number'] ?? ''}'.trim();
     return PaymentRequestData(
+      company: paymentCompanyName(company ?? q.paymentCompany ?? v?.paymentCompany),
+      beneficiaryAccount: (account ?? q.paymentAccount ?? v?.bankAccount ?? '').trim(),
+      statement: 'عبارة عن قيمة $what لقسم تقنية المعلومات${invoiceNo.isEmpty ? '' : ' حسب الفاتورة رقم $invoiceNo'}',
+      attachments: ['فاتورة', if (r != null) 'طلب الموظف ${r.code}'],
       number: number,
       date: DateTime.now(),
       branch: r?.branch ?? q.branch,
@@ -666,7 +686,14 @@ class ProcurementActions {
   /// Fills in the payment request form, prepares the e-mail to accounting
   /// with the form and the vendor's invoice attached, and opens it in the
   /// person's mail program: they only press Send. Returns the request number.
-  Future<String> sendPaymentRequest(VendorInquiry q, {required double amount, String currency = '', String notes = ''}) async {
+  Future<String> sendPaymentRequest(
+    VendorInquiry q, {
+    required double amount,
+    String currency = '',
+    String notes = '',
+    String? company,
+    String? account,
+  }) async {
     await _need('procurement.write', 'إعداد طلبات الصرف');
     if (q.invoiceKey == null) throw StateError('لم تصل فاتورة المورد بعد');
     if (amount <= 0) throw StateError('اكتب المبلغ المطلوب صرفه');
@@ -678,17 +705,18 @@ class ProcurementActions {
       final c = ref.read(supabaseProvider);
       number = c != null ? '${await c.rpc('next_payment_request_number')}' : _nextNumber('PR', repo.list().map((x) => x.paymentNumber))!;
     }
-    final data = paymentRequestFor(q, number: number, amount: amount, currency: currency, notes: notes);
+    final data = paymentRequestFor(q, number: number, amount: amount, currency: currency, notes: notes, company: company, account: account);
+    checkFinancialApproval(data);
     final invoice = await ref.read(storedFilesProvider).get(q.invoiceKey!);
     if (invoice == null) throw StateError('تعذر تحميل ملف الفاتورة');
     final isImage = (q.invoiceMime ?? '').startsWith('image/');
-    final pdf = await buildPaymentRequestPdf(data, invoiceImage: isImage ? invoice : null);
+    final pdf = await buildFinancialApprovalPdf([FinancialApproval.of(data)], invoices: [isImage ? invoice : null]);
     final vendorName = data.vendorName.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '_');
     final draft = paymentRequestEmail(
       data,
       to: to,
       attachments: [
-        EmailAttachment('طلب_صرف_$number.pdf', pdf, 'application/pdf'),
+        EmailAttachment('تصديق_مالي_$number.pdf', pdf, 'application/pdf'),
         EmailAttachment(
           'فاتورة_${vendorName}_$number.${StoredFiles.extOf(q.invoiceMime ?? 'image/jpeg')}',
           invoice,
@@ -705,8 +733,11 @@ class ProcurementActions {
         paymentTo: to,
         amount: amount,
         currency: data.currency,
+        paymentCompany: company ?? q.paymentCompany,
+        paymentAccount: data.beneficiaryAccount,
       ),
     );
+    await rememberPaymentDetails(ref, q.vendorId, company: company, account: data.beneficiaryAccount);
     await _log('طلب صرف للحسابات', '$number — ${data.vendorName} — ${money(amount, data.currency)} — $to');
     return number;
   }
@@ -747,18 +778,7 @@ class ProcurementActions {
     if (v.whatsapp.trim().isNotEmpty) {
       final wa = normalizePhone(v.whatsapp);
       if (wa.isEmpty) throw StateError('رقم الواتساب يجب أن يكون بالصيغة الدولية مثل +249912345678');
-      v = Vendor(
-        id: v.id,
-        name: v.name,
-        type: v.type,
-        contactName: v.contactName,
-        phone: v.phone,
-        email: v.email,
-        whatsapp: wa,
-        terms: v.terms,
-        notes: v.notes,
-        billService: v.billService,
-      );
+      v = v.copyWith(whatsapp: wa);
     }
     final isNew = ref.read(vendorsRepo).byId(v.id) == null;
     ref.read(vendorsRepo).save(v);
@@ -925,4 +945,18 @@ num _num(Object? v) => v is num ? v : (num.tryParse('${v ?? ''}'.replaceAll(',',
     totals.add('إجمالي الفاتورة${invSub > 0 ? ' قبل الضريبة' : ''} ${base.toStringAsFixed(2)} وإجمالي الأمر ${p.total.toStringAsFixed(2)}');
   }
   return (lines: out, totals: totals);
+}
+
+/// Remembers the company and beneficiary account typed on a payment request
+/// on the vendor, so the next form for it is filled in already.
+Future<void> rememberPaymentDetails(Ref ref, String? vendorId, {String? company, String account = ''}) async {
+  if (vendorId == null || !(ref.read(sessionProvider)?.canCode('vendors.write') ?? false)) return;
+  final repo = ref.read(vendorsRepo);
+  final v = repo.byId(vendorId);
+  if (v == null) return;
+  final next = v.copyWith(
+    bankAccount: account.trim().isEmpty ? null : account.trim(),
+    paymentCompany: company == null || company.isEmpty ? null : company,
+  );
+  if (next.bankAccount != v.bankAccount || next.paymentCompany != v.paymentCompany) repo.save(next);
 }

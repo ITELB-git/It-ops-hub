@@ -542,6 +542,7 @@ void addSampleBills(LocalStore store) {
     'email': 'billing@example.com',
     'whatsapp': '+249900000001',
     'bill_service': 'internet',
+    'bank_account': '0000111122223333 – البنك التجريبي',
   });
   store.put('vendors', {
     'id': 'v-tel',
@@ -549,6 +550,7 @@ void addSampleBills(LocalStore store) {
     'vendor_type': 'other',
     'whatsapp': '+249900000002',
     'bill_service': 'sims',
+    'bank_account': '4.0000 – السداد عبر تطبيق البنك التجريبي',
   });
   final site = (store.all('sites')..sort((a, b) => '${a['code']}'.compareTo('${b['code']}'))).first['id'];
   final bills = [
