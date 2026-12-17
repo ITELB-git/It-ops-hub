@@ -47,6 +47,8 @@ class SyncService {
     'telecom_bills',
     'document_signatures',
     'asset_files',
+    'card_templates',
+    'employee_cards',
   ];
 
   /// Pulled but never pushed (managed on the server).

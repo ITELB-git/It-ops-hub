@@ -41,6 +41,7 @@ final destinations = <Destination>[
   Destination('/devices', 'الأجهزة والشبكات', Icons.dns_rounded, badge: (r) => _count(r.watch(devicesProvider)), short: 'الأجهزة'),
   Destination('/employees', 'الموظفون والعهد', Icons.badge_rounded, badge: (r) => _count(r.watch(employeesProvider)), short: 'الموظفون'),
   const Destination('/custody', 'نماذج العهد الموقعة', Icons.verified_user_rounded),
+  const Destination('/cards', 'البطاقات', Icons.contact_mail_rounded, requiresAny: ['employees.read']),
   Destination('/sims', 'الشرائح والاتصالات', Icons.sim_card_rounded, badge: (r) => _count(r.watch(simsProvider))),
   Destination(
     '/tickets',

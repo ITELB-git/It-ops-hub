@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/core/storage/legacy_migration.dart';
 import 'package:it_ops_hub/core/storage/local_store.dart';
+import 'package:it_ops_hub/features/cards/domain.dart';
 
 /// Fictitious sample data used only by tests and screenshots (never shipped).
 /// It is written in the first app version's format and upgraded with
@@ -607,5 +608,53 @@ void addSampleDeviceFiles(LocalStore store, {String? by}) {
       'created_by_it_id': by,
       'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
     });
+  }
+}
+
+/// Two card templates and a few issued cards in different states (fictitious).
+void addSampleCards(LocalStore store) {
+  final now = DateTime.now();
+  final vertical = CardTemplate(id: 'ct-1', name: 'بطاقة الموظف', title: 'بطاقة هوية وظيفية', isDefault: true, validityMonths: 24);
+  final visitor = CardTemplate(
+    id: 'ct-2',
+    name: 'بطاقة متعاقد',
+    type: CardType.contractor,
+    landscape: true,
+    primary: '#7C2D12',
+    accent: '#FBBF24',
+    title: 'بطاقة متعاقد مؤقت',
+    validityMonths: 6,
+  );
+  store.put('card_templates', vertical.toJson());
+  store.put('card_templates', visitor.toJson());
+  final emps = store.all('employees').where((e) => e['status'] != 'resigned').take(7).toList();
+  final states = [
+    (CardStatus.active, 400, 2),
+    (CardStatus.active, 710, 1),
+    (CardStatus.active, 20, 1),
+    (CardStatus.lost, 300, 1),
+    (CardStatus.active, 120, 0),
+    (CardStatus.revoked, 500, 1),
+    (CardStatus.active, 60, 1),
+  ];
+  for (var i = 0; i < emps.length; i++) {
+    final (status, daysAgo, printed) = states[i];
+    final t = i == 4 ? visitor : vertical;
+    final issued = now.subtract(Duration(days: daysAgo));
+    store.put(
+      'employee_cards',
+      EmployeeCard(
+        id: 'ec-$i',
+        number: 'CARD-${issued.year}-${(i + 1).toString().padLeft(5, '0')}',
+        employeeId: emps[i]['id'] as String,
+        templateId: t.id,
+        reason: i == 3 ? CardReason.newCard : (i == 6 ? CardReason.renewal : CardReason.newCard),
+        issuedAt: issued,
+        expiresAt: DateTime(issued.year, issued.month + t.validityMonths, issued.day),
+        status: status,
+        statusReason: status == CardStatus.lost ? 'أبلغ الموظف بفقدها' : (status == CardStatus.revoked ? 'انتهاء العقد' : ''),
+        printedCount: printed,
+      ).toJson(),
+    );
   }
 }

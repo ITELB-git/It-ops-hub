@@ -1,3 +1,4 @@
+import '../cards/cards_page.dart' show openIssueCard;
 import 'badge_label.dart';
 
 import 'package:flutter/material.dart';
@@ -377,6 +378,11 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               onPressed: () => showClearanceSheet(context, ref, e),
               icon: const Icon(Icons.print_outlined),
               label: const Text('نموذج استلام / إخلاء طرف (A4) مع التوقيع'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => openIssueCard(context, employee: e),
+              icon: const Icon(Icons.add_card),
+              label: const Text('إصدار بطاقة'),
             ),
             OutlinedButton.icon(
               onPressed: () => showEmployeeLabel(context, e),

@@ -78,6 +78,7 @@ void main() {
         addSampleSimDetails(store);
         addSampleBills(store);
         addSampleDeviceFiles(store, by: id('أخصائي شبكات تجريبي'));
+        addSampleCards(store);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -96,6 +97,7 @@ void main() {
         '/employees',
         '/employees/$emp',
         '/custody',
+        '/cards',
         '/tickets',
         '/procurement',
         '/licenses',
@@ -115,6 +117,18 @@ void main() {
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }
+      // Card templates tab and the issue form.
+      c.read(routerProvider).go('/cards');
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(SegmentedButton<int>), matching: find.textContaining('القوالب والإعدادات')));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_cards_templates.png'));
+      await tester.tap(find.text('بطاقة الموظف').first);
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_card_template_form.png'));
+      Navigator.of(tester.element(find.text('حفظ القالب'))).pop();
+      await tester.pumpAndSettle();
+
       // Monthly bills inside the SIMs page.
       c.read(routerProvider).go('/sims');
       await tester.pumpAndSettle();

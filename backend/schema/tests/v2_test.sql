@@ -419,3 +419,19 @@ select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111'
 select count(*) from asset_files;
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+\echo '== 34 employee cards: numbered, printed data fixed, no reactivation'
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+insert into card_templates (id, name) values ('c7000000-0000-0000-0000-000000000034','بطاقة موظف') returning validity_months, show_qr;
+insert into employee_cards (id, employee_id, template_id, expires_at)
+  select 'c7100000-0000-0000-0000-000000000034', id, 'c7000000-0000-0000-0000-000000000034', current_date + 730 from employees limit 1
+  returning card_number like 'CARD-%' as numbered, issued_by_it_id is not null as stamped;
+update employee_cards set expires_at = current_date + 9999, status='lost', status_reason='فقدت'
+  where id='c7100000-0000-0000-0000-000000000034' returning expires_at < current_date + 9999 as expiry_kept, status, status_at is not null as at;
+\echo '   lost card back to active (expect ERROR)'
+update employee_cards set status='active' where id='c7100000-0000-0000-0000-000000000034';
+\echo '   help desk cannot edit templates (expect ERROR)'
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+insert into card_templates (name) values ('x');
+reset role;
+select set_config('request.jwt.claim.sub','',false);

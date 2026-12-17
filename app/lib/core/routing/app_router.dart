@@ -1,3 +1,5 @@
+import '../../features/cards/cards_page.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -54,6 +56,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(path: '/custody', pageBuilder: (_, _) => page(const CustodyDocsPage())),
+          GoRoute(path: '/cards', pageBuilder: (_, _) => page(const CardsPage())),
           GoRoute(path: '/sims', pageBuilder: (_, _) => page(const SimsPage())),
           GoRoute(path: '/tickets', pageBuilder: (_, _) => page(const TicketsPage())),
           GoRoute(path: '/procurement', pageBuilder: (_, _) => page(const ProcurementPage())),
