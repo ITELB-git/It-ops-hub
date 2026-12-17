@@ -14,6 +14,7 @@ import 'package:it_ops_hub/core/storage/repository.dart';
 import 'package:it_ops_hub/features/alerts/alerts.dart';
 import 'package:it_ops_hub/features/custody/application.dart';
 import 'package:it_ops_hub/features/devices/application.dart';
+import 'package:it_ops_hub/features/devices/device_files.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/org/org_data.dart';
@@ -944,6 +945,43 @@ void main() {
     expect(await a.requestPayment(saved), n);
     await a.markPaid(c.read(billsRepo).byId(b.id)!);
     expect(c.read(billsRepo).byId(b.id)!.status, BillStatus.paid);
+  });
+
+  test('device backups and configuration: sensitive ones for the manager, uploader and registrant only', () async {
+    final store = SqliteLocalStore.memory();
+    loadSampleData(store);
+    final auth = LocalAuthService(store);
+    await auth.createUser(name: 'm', role: AppRole.itManager, pin: '1234');
+    await auth.createUser(name: 's', role: AppRole.itSpecialist, pin: '1234');
+    await auth.createUser(name: 'h', role: AppRole.helpDesk, pin: '1234');
+    final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+    String id(String n) => auth.users.firstWhere((u) => u['name'] == n)['id'] as String;
+    Future<void> as(String n) => c.read(sessionProvider.notifier).signIn(id(n), '1234');
+    final a = c.read(deviceFileActionsProvider);
+    final router = c.read(devicesRepo).list().first;
+
+    await as('s');
+    final cfg = await a.addText(router, text: 'hostname R1\ninterface ether1\n', title: 'running-config');
+    expect(cfg.sensitive, isTrue);
+    expect(cfg.createdBy, id('s'));
+    final file = await a.upload(router, fileName: 'backup.rsc', bytes: Uint8List.fromList(utf8.encode('/ip address add')));
+    expect(file.isText, isTrue);
+    expect(utf8.decode(await a.open(router, file)), '/ip address add');
+    final pub = await a.addText(router, text: 'rack U12', kind: DeviceFileKind.document, sensitive: false);
+
+    await as('h');
+    await expectLater(a.open(router, cfg), throwsA(isA<AccessDenied>()));
+    expect(utf8.decode(await a.open(router, pub)), 'rack U12');
+    await expectLater(a.addText(router, text: 'x'), throwsA(isA<AccessDenied>()));
+
+    await as('m');
+    expect(utf8.decode(await a.open(router, cfg)), startsWith('hostname R1'));
+    final cfg2 = await a.addText(router, text: 'hostname R1\ninterface ether2\n');
+    final d = diffLines(cfg.text!, cfg2.text!);
+    expect(d.removed, ['interface ether1']);
+    expect(d.added, ['interface ether2']);
+    await a.delete(router, pub);
+    expect(c.read(deviceFilesRepo).list().where((f) => f.assetId == router.id).length, 3);
   });
 }
 

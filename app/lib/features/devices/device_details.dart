@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../employees/domain.dart';
 import 'application.dart';
+import 'device_files.dart';
 import 'devices_page.dart' show assetStatusColor, deviceIcon, openDeviceForm;
 import 'domain.dart';
 
@@ -249,6 +250,7 @@ class _DeviceDetailsState extends ConsumerState<DeviceDetails> {
               ],
             ),
           ]),
+        section('النسخ الاحتياطية وملفات الإعداد', Icons.settings_backup_restore_rounded, [DeviceFilesSection(device: d, team: team)]),
         section('سجل الجهاز', Icons.history_rounded, [
           if (events.isEmpty)
             const Text('لا توجد حركات مسجلة بعد', style: TextStyle(color: AppColors.muted))

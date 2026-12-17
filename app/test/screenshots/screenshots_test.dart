@@ -77,6 +77,7 @@ void main() {
         addSampleStrategy(store);
         addSampleSimDetails(store);
         addSampleBills(store);
+        addSampleDeviceFiles(store, by: id('أخصائي شبكات تجريبي'));
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -198,6 +199,9 @@ void main() {
       showDeviceDetails(tester.element(find.byType(DevicesPage)), router.id);
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_details_router.png'));
+      await tester.ensureVisible(find.text('لصق نص الإعدادات'));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_files.png'));
       Navigator.of(tester.element(find.text('سجل الجهاز'))).pop();
       await tester.pumpAndSettle();
       showDeviceDetails(tester.element(find.byType(DevicesPage)), laptop.id);

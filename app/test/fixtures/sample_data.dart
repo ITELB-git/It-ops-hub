@@ -578,3 +578,34 @@ void addSampleBills(LocalStore store) {
     });
   }
 }
+
+/// Backups and configuration text kept with the shared network devices.
+void addSampleDeviceFiles(LocalStore store, {String? by}) {
+  final now = DateTime.now().toUtc();
+  var n = 0;
+  for (final a in store.all('assets').where((a) => a['usage_scope'] == 'shared')) {
+    store.put('asset_files', {
+      'id': 'af-${n++}',
+      'asset_id': a['id'],
+      'kind': 'backup',
+      'title': 'نسخة احتياطية قبل تحديث النظام',
+      'file_name': 'backup-2026-12.backup',
+      'mime': 'application/octet-stream',
+      'size_bytes': 48211,
+      'file_key': 'device-files/${a['id']}/af-$n/backup-2026-12.backup',
+      'sensitive': true,
+      'created_by_it_id': by,
+      'created_at': now.subtract(const Duration(days: 9)).toIso8601String(),
+    });
+    store.put('asset_files', {
+      'id': 'af-${n++}',
+      'asset_id': a['id'],
+      'kind': 'config',
+      'title': 'الإعدادات الحالية (export)',
+      'text_content': '/system identity set name=EXAMPLE-R1\n/ip address add address=192.0.2.1/24 interface=ether2\n',
+      'sensitive': false,
+      'created_by_it_id': by,
+      'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
+    });
+  }
+}

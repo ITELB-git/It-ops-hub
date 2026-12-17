@@ -10,7 +10,11 @@ Future<bool> saveBytes(String fileName, Uint8List bytes, {String mime = 'applica
 
 /// Opens a file and returns its name and bytes, or null if cancelled.
 Future<(String, Uint8List)?> pickBytes(List<String> extensions, {String title = 'اختر ملفاً'}) async {
-  final f = await FilePicker.pickFile(dialogTitle: title, type: FileType.custom, allowedExtensions: extensions);
+  final f = await FilePicker.pickFile(
+    dialogTitle: title,
+    type: extensions.isEmpty ? FileType.any : FileType.custom,
+    allowedExtensions: extensions.isEmpty ? null : extensions,
+  );
   if (f == null) return null;
   return (f.name, await f.readAsBytes());
 }

@@ -399,3 +399,23 @@ insert into document_signatures (doc_type, doc_ref, signer_role, signer_name, me
   values ('custody','doc-2','employee','x','live','signatures/docs/y.png', repeat('d',64));
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+\echo '== 33 device files: sensitive backups for the manager, uploader and registrant only; content never changes'
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+insert into asset_files (id, asset_id, kind, title, text_content)
+  select 'f3300000-0000-0000-0000-000000000033', id, 'config', 'running-config', 'hostname R1' from assets where asset_tag='T-A'
+  returning sensitive, created_by_it_id is not null as stamped;
+insert into asset_files (asset_id, kind, title, text_content, sensitive)
+  select id, 'document', 'مخطط التوصيل', 'rack diagram', false from assets where asset_tag='T-A';
+update asset_files set text_content='hostname HACKED', title='running-config 2026' where id='f3300000-0000-0000-0000-000000000033'
+  returning text_content, title;
+\echo '   payload required (expect ERROR)'
+insert into asset_files (asset_id, title) select id, 'empty' from assets where asset_tag='T-A';
+\echo '   help desk sees only the non-sensitive file: 1'
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+select count(*) from asset_files;
+\echo '   manager sees both: 2'
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+select count(*) from asset_files;
+reset role;
+select set_config('request.jwt.claim.sub','',false);
