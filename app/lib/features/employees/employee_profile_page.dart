@@ -8,7 +8,11 @@ import '../../core/di.dart';
 import '../../core/security/rbac.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../../core/config/branches.dart';
+import '../devices/application.dart' show deviceSince;
+import '../devices/device_details.dart' show showDeviceDetails, sinceLabel;
 import '../devices/devices_page.dart' show confirmDelete;
+import 'accounts_section.dart';
 import '../devices/domain.dart';
 import '../sims/domain.dart';
 import '../tickets/domain.dart';
@@ -79,7 +83,48 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
         ? TextButton.icon(onPressed: onTap, icon: const Icon(Icons.assignment_return_outlined, size: 18), label: const Text('استلام'))
         : const SizedBox.shrink();
 
+    DateTime? heldSince(Device d) {
+      DateTime? at;
+      for (final m in moves) {
+        if (m.assetId == d.id && (m.action == 'handover' || m.action == 'transfer') && (at == null || m.at.isAfter(at))) at = m.at;
+      }
+      return at ?? deviceSince(d, ref.watch(assetEventsProvider).value ?? const <AssetEvent>[]);
+    }
+
+    Widget kv(String k, String v, {bool ltr = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(k, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+          ),
+          Expanded(
+            child: SelectableText(v.isEmpty ? '-' : (ltr ? '\u2066$v\u2069' : v), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+
     final left = [
+      section('البيانات الوظيفية والاتصال', Icons.badge_outlined, [
+        if (e.companyLabel.isNotEmpty) kv('الشركة', e.companyLabel),
+        kv('القسم', e.department),
+        kv('الوظيفة', e.grade),
+        kv('الفرع', Branches.label(e.branch)),
+        kv('الرقم الوظيفي', e.code ?? '', ltr: true),
+        kv('الحالة الوظيفية', e.status.label),
+        const Divider(),
+        kv(
+          'هاتف العمل',
+          [e.workPhone, for (final s in custody.sims) '${s.number} (${s.providerLabel})'].where((x) => x.isNotEmpty).join('، '),
+        ),
+        kv('الهاتف الشخصي', e.personalPhone, ltr: true),
+        if (e.phone.isNotEmpty && e.phone != e.workPhone && e.phone != e.personalPhone) kv('هاتف التواصل', e.phone, ltr: true),
+        kv('واتساب', e.whatsapp, ltr: true),
+        kv('البريد', e.email, ltr: true),
+      ]),
       section(
         'الأجهزة المسلَّمة (${custody.devices.length})',
         Icons.laptop_windows_outlined,
@@ -91,15 +136,25 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(d.type == DeviceType.mobile ? Icons.phone_android : Icons.laptop, color: AppColors.navy),
               title: Text(d.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                [
-                  if (d.code != null) d.code!,
-                  if (d.hwSummary.isNotEmpty) d.hwSummary,
-                  if ((d.osType ?? '').isNotEmpty) d.osType!,
-                ].join(' • '),
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.start,
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      if (d.code != null) d.code!,
+                      if (d.hwSummary.isNotEmpty) d.hwSummary,
+                      if ((d.osType ?? '').isNotEmpty) d.osType!,
+                    ].join(' • '),
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.start,
+                  ),
+                  Text(
+                    'مستلم ${sinceLabel(heldSince(d))}',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.violet, fontWeight: FontWeight.w700),
+                  ),
+                ],
               ),
+              onTap: () => showDeviceDetails(context, d.id),
               trailing: returnButton(() => _takeBack(context, e, device: d)),
             ),
           const Divider(),
@@ -160,9 +215,8 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               )
             : null,
       ),
-      section('الحسابات الرقمية وملاحظات', Icons.manage_accounts_outlined, [
-        Text(e.notes.isEmpty ? '-' : e.notes, style: const TextStyle(fontSize: 13)),
-      ]),
+      EmployeeAccountsSection(employee: e, section: section),
+      if (e.notes.isNotEmpty) section('ملاحظات', Icons.notes_rounded, [Text(e.notes, style: const TextStyle(fontSize: 13))]),
     ];
 
     final right = [

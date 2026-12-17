@@ -295,5 +295,29 @@ select vault_authorize_reveal(:'rid');
 \echo '   manager may: t'
 select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
 select vault_authorize_reveal(:'rid');
+\echo '== 28 employee file: company, phones, accounts (Odoo / e-mail) and who may reveal their passwords'
+reset role;
+insert into lookups (list_code, code, label_ar) values ('company','c1','الشركة الأولى');
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+update employees set company_code='c1', work_phone='0911000000', personal_phone='0122000000'
+  where id='e0000000-0000-0000-0000-000000000001' returning company_code, work_phone, personal_phone;
+insert into employee_accounts (id, employee_id, system_code, account_identifier, provisioned_at)
+  values ('ac000000-0000-0000-0000-000000000028','e0000000-0000-0000-0000-000000000001','odoo','emp1','2026-01-01')
+  returning system_code, created_by_it_id is not null as stamped;
+\echo '   account without a system (expect ERROR)'
+insert into employee_accounts (employee_id, account_identifier) values ('e0000000-0000-0000-0000-000000000001','x');
+reset role;
+insert into vault_secrets (target_type,target_id,label,ciphertext,nonce,auth_tag,key_id)
+  values ('employee','e0000000-0000-0000-0000-000000000001','account:ac000000-0000-0000-0000-000000000028','\x00',
+          decode(repeat('00',12),'hex'),decode(repeat('00',16),'hex'),'k1') returning id as aid \gset
+set role authenticated;
+\echo '   creator: t, help desk: f, manager: t'
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+select vault_authorize_reveal(:'aid');
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+select vault_authorize_reveal(:'aid');
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+select vault_authorize_reveal(:'aid');
 reset role;
 select set_config('request.jwt.claim.sub','',false);

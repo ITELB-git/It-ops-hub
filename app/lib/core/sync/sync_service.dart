@@ -27,6 +27,7 @@ class SyncService {
     'departments',
     'vendors',
     'employees',
+    'employee_accounts',
     'assets',
     'asset_accessories',
     'asset_events',

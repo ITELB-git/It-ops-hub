@@ -72,6 +72,7 @@ void main() {
         auth.setOverride(id('دعم فني تجريبي'), 'export.run', false);
         auth.updateUser(id('دعم فني موقوف'), active: false);
         addSampleDeviceHistory(store, registeredBy: id('أخصائي شبكات تجريبي'));
+        addSampleEmployeeFile(store, createdBy: id('أخصائي شبكات تجريبي'));
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -107,6 +108,12 @@ void main() {
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }
+      c.read(routerProvider).go('/employees/$emp');
+      await tester.pumpAndSettle();
+      final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+      await tester.dragFrom(Offset(size.width * 0.35, size.height * 0.7), const Offset(0, -700));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_profile_2.png'));
 
       // Device form with the laptop specs and holder choice.
       c.read(routerProvider).go('/devices');

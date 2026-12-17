@@ -278,6 +278,7 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
   late final _cats = TextEditingController(text: OrgSettings.ticketCategories.values.join('\n'));
   late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
   late final _systems = TextEditingController(text: OrgData.options('business_system').values.join('\n'));
+  late final _companies = TextEditingController(text: OrgData.options('company').values.join('\n'));
   late final _domains = TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
   late final _accounts = TextEditingController(text: ref.read(storeProvider).meta(PaymentSettings.accountsKey) ?? '');
   late final _wa = TextEditingController(text: ref.read(storeProvider).meta(PaymentSettings.whatsappKey) ?? '');
@@ -306,6 +307,7 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     if (sims.isNotEmpty) OrgData.saveLookupLabels('sim_provider', sims);
     final systems = _lines(_systems);
     if (systems.isNotEmpty) OrgData.saveLookupLabels('business_system', systems);
+    OrgData.saveLookupLabels('company', _lines(_companies));
     final client = ref.read(supabaseProvider);
     if (client != null) {
       try {
@@ -323,6 +325,7 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
             ...OrgData.lookups('ticket_category', activeOnly: false),
             ...OrgData.lookups('sim_provider', activeOnly: false),
             ...OrgData.lookups('business_system', activeOnly: false),
+            ...OrgData.lookups('company', activeOnly: false),
           ])
             {
               for (final k in const ['list_code', 'code', 'label_ar', 'label_en', 'sort_order', 'is_active']) k: r[k],
@@ -401,6 +404,16 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         decoration: const InputDecoration(
           labelText: 'الأنظمة التي تُطلب لها حسابات مستخدمين — سطر لكل نظام',
           helperText: 'مثال: Odoo، SAP — تظهر في طلبات الموظفين عند اختيار "حساب مستخدم في نظام"',
+        ),
+      ),
+      gap,
+      TextField(
+        controller: _companies,
+        minLines: 1,
+        maxLines: 6,
+        decoration: const InputDecoration(
+          labelText: 'شركات المجموعة — سطر لكل شركة (اتركه فارغاً إن كانت جهة واحدة)',
+          helperText: 'يُحدد في ملف كل موظف الشركة التي يعمل تحتها',
         ),
       ),
       gap,

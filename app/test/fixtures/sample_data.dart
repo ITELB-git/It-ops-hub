@@ -392,3 +392,53 @@ void addSampleDeviceHistory(LocalStore store, {String? registeredBy}) {
   }
   store.putMany('asset_events', events);
 }
+
+/// Group companies, phones and system accounts for the sample employees.
+void addSampleEmployeeFile(LocalStore store, {String? createdBy}) {
+  OrgData.saveLookupLabels('company', ['الشركة التجريبية للتجارة', 'الشركة التجريبية للخدمات']);
+  final companies = OrgData.options('company').keys.toList();
+  final emps = store.all('employees')..sort((a, b) => '${a['emp_code']}'.compareTo('${b['emp_code']}'));
+  final now = DateTime.now().toUtc();
+  final accounts = <Map<String, dynamic>>[];
+  for (final (i, e) in emps.indexed) {
+    store.put('employees', {
+      ...e,
+      'company_code': companies[i % companies.length],
+      'work_phone': '09100000${(10 + i).toString()}',
+      'personal_phone': '01200000${(10 + i).toString()}',
+    });
+    final user = 'user${i + 1}';
+    accounts.addAll([
+      {
+        'id': 'acc-m-$i',
+        'employee_id': e['id'],
+        'system_code': 'email',
+        'account_identifier': '$user@example.com',
+        'status': 'active',
+        'provisioned_at': now.subtract(Duration(days: 500 - i * 30)).toIso8601String(),
+        'created_by_it_id': createdBy,
+      },
+      {
+        'id': 'acc-o-$i',
+        'employee_id': e['id'],
+        'system_code': 'odoo',
+        'account_identifier': user,
+        'status': 'active',
+        'provisioned_at': now.subtract(Duration(days: 300 - i * 20)).toIso8601String(),
+        'notes': 'المبيعات والمخزون',
+        'created_by_it_id': createdBy,
+      },
+      if (i.isEven)
+        {
+          'id': 'acc-s-$i',
+          'employee_id': e['id'],
+          'system_code': 'sap',
+          'account_identifier': user.toUpperCase(),
+          'status': i == 2 ? 'suspended' : 'active',
+          'provisioned_at': now.subtract(const Duration(days: 90)).toIso8601String(),
+          'created_by_it_id': createdBy,
+        },
+    ]);
+  }
+  store.putMany('employee_accounts', accounts);
+}

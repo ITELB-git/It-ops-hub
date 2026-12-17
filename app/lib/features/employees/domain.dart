@@ -48,6 +48,9 @@ class Employee implements Entity {
     this.literacy = Literacy.good,
     this.status = EmploymentStatus.active,
     this.notes = '',
+    this.company = '',
+    this.workPhone = '',
+    this.personalPhone = '',
   });
 
   @override
@@ -62,7 +65,16 @@ class Employee implements Entity {
   final String email;
   final Literacy literacy;
   final EmploymentStatus status;
-  final String notes; // digital accounts and remarks
+  final String notes; // remarks
+
+  /// Company of the group (lookup `company`), if the organization is a group.
+  final String company;
+
+  /// Line the company gave the employee (besides SIMs recorded in the SIMs screen).
+  final String workPhone;
+  final String personalPhone;
+
+  String get companyLabel => company.isEmpty ? '' : OrgData.label('company', company);
 
   bool get onLeave => status == EmploymentStatus.openLeave;
 
@@ -82,6 +94,9 @@ class Employee implements Entity {
     literacy: Literacy.parse(sn(j, 'tech_literacy')),
     status: EmploymentStatus.parse(sn(j, 'employment_status')),
     notes: s(j, 'notes'),
+    company: s(j, 'company_code'),
+    workPhone: s(j, 'work_phone'),
+    personalPhone: s(j, 'personal_phone'),
   );
 
   static String? _n(String v) => v.trim().isEmpty ? null : v.trim();
@@ -108,6 +123,9 @@ class Employee implements Entity {
     'tech_literacy': literacy.db,
     'employment_status': status.db,
     'notes': _n(notes),
+    'company_code': _n(company),
+    'work_phone': _n(workPhone),
+    'personal_phone': _n(personalPhone),
   };
 
   Employee copyWith({Literacy? literacy, EmploymentStatus? status}) => Employee(
@@ -123,6 +141,9 @@ class Employee implements Entity {
     literacy: literacy ?? this.literacy,
     status: status ?? this.status,
     notes: notes,
+    company: company,
+    workPhone: workPhone,
+    personalPhone: personalPhone,
   );
 
   bool matches(String q) {
@@ -364,5 +385,67 @@ class CustodyMovement implements Entity {
     'missing_items_notes': missing.isEmpty ? null : missing,
     'performed_by_it_id': byItUserId,
     'created_at': at.toUtc().toIso8601String(),
+  };
+}
+
+/// An e-mail or a user name in one of the organization's systems (Odoo, SAP...)
+/// created for the employee (server `employee_accounts`). The password is kept
+/// in the vault, never here.
+class EmployeeAccount implements Entity {
+  EmployeeAccount({
+    required this.id,
+    required this.employeeId,
+    required this.system,
+    required this.identifier,
+    this.status = 'active',
+    this.since,
+    this.revokedAt,
+    this.notes = '',
+    this.createdBy,
+  });
+
+  /// Code of the e-mail "system".
+  static const email = 'email';
+
+  @override
+  final String id;
+  final String employeeId;
+  final String system; // 'email' or a lookup business_system code
+  final String identifier; // address or user name
+  final String status; // pending | active | suspended | revoked
+  final DateTime? since; // created on
+  final DateTime? revokedAt;
+  final String notes;
+  final String? createdBy;
+
+  static const statuses = {'pending': 'قيد الإنشاء', 'active': 'فعّال', 'suspended': 'موقوف', 'revoked': 'ملغى'};
+  String get statusLabel => statuses[status] ?? status;
+  bool get isEmail => system == email;
+  String get systemLabel => isEmail ? 'البريد الإلكتروني' : OrgData.label('business_system', system);
+  String get vaultKind => 'account:$id';
+
+  factory EmployeeAccount.fromJson(Map<String, dynamic> j) => EmployeeAccount(
+    id: s(j, 'id'),
+    employeeId: s(j, 'employee_id'),
+    system: s(j, 'system_code', 'other'),
+    identifier: s(j, 'account_identifier'),
+    status: s(j, 'status', 'active'),
+    since: dt(j, 'provisioned_at'),
+    revokedAt: dt(j, 'revoked_at'),
+    notes: s(j, 'notes'),
+    createdBy: sn(j, 'created_by_it_id'),
+  );
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'employee_id': employeeId,
+    'system_code': system,
+    'account_identifier': identifier.trim(),
+    'status': status,
+    'provisioned_at': since?.toUtc().toIso8601String(),
+    'revoked_at': revokedAt?.toUtc().toIso8601String(),
+    'notes': notes.trim().isEmpty ? null : notes.trim(),
+    if (createdBy != null) 'created_by_it_id': createdBy,
   };
 }

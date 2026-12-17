@@ -15,6 +15,8 @@ import 'package:it_ops_hub/features/custody/application.dart';
 import 'package:it_ops_hub/features/devices/application.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
+import 'package:it_ops_hub/core/org/org_data.dart';
+import 'package:it_ops_hub/features/employees/application.dart';
 import 'package:it_ops_hub/features/employees/domain.dart';
 import 'package:it_ops_hub/features/procurement/application.dart';
 import 'package:it_ops_hub/features/procurement/domain.dart';
@@ -632,6 +634,61 @@ void main() {
     expect(deviceSince(c.read(devicesRepo).byId(laptop.id)!, ev), ev[1].at);
     final rv = c.read(assetEventsRepo).list().where((e) => e.assetId == router.id).map((e) => e.type).toList();
     expect(rv, containsAll([AssetEventType.registered, AssetEventType.credentials, if (sites.length > 1) AssetEventType.moved]));
+  });
+  test('employee file: company, phones and accounts with passwords for the manager and who recorded them', () async {
+    final store = SqliteLocalStore.memory();
+    loadSampleData(store);
+    final auth = LocalAuthService(store);
+    await auth.createUser(name: 'm', role: AppRole.itManager, pin: '1234');
+    await auth.createUser(name: 's1', role: AppRole.itSpecialist, pin: '1234');
+    await auth.createUser(name: 's2', role: AppRole.itSpecialist, pin: '1234');
+    final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+    Future<void> as(String name) =>
+        c.read(sessionProvider.notifier).signIn(auth.users.firstWhere((u) => u['name'] == name)['id'] as String, '1234');
+    final a = c.read(employeeActionsProvider);
+    await as('m');
+    OrgData.saveLookupLabels('company', ['شركة المجموعة الأولى', 'شركة المجموعة الثانية']);
+    final co = OrgData.options('company').keys.first;
+    final e0 = c.read(employeesRepo).list().firstWhere((x) => x.email.isEmpty);
+    await a.save(
+      Employee(
+        id: e0.id,
+        name: e0.name,
+        branch: e0.branch,
+        department: e0.department,
+        company: co,
+        workPhone: '0911000000',
+        personalPhone: '0122000000',
+      ),
+    );
+    final e = c.read(employeesRepo).byId(e0.id)!;
+    expect(e.companyLabel, 'شركة المجموعة الأولى');
+    expect(e.personalPhone, '0122000000');
+
+    await as('s1');
+    final mail = await a.saveAccount(
+      EmployeeAccount(
+        id: newId(),
+        employeeId: e.id,
+        system: EmployeeAccount.email,
+        identifier: 'user1@example.com',
+        since: DateTime(2025, 3, 1),
+      ),
+      password: 'mail-1',
+    );
+    final odoo = await a.saveAccount(
+      EmployeeAccount(id: newId(), employeeId: e.id, system: 'odoo', identifier: 'user1'),
+      password: 'odoo-1',
+    );
+    expect(c.read(employeesRepo).byId(e.id)!.email, 'user1@example.com'); // filled from the e-mail account
+    expect(odoo.systemLabel, 'Odoo');
+    expect(store.all('employee_accounts').toString(), isNot(contains('odoo-1')));
+    expect(await a.revealAccountPassword(odoo), 'odoo-1');
+    await as('s2');
+    await expectLater(a.revealAccountPassword(mail), throwsA(isA<AccessDenied>()));
+    await as('m');
+    expect(await a.revealAccountPassword(mail), 'mail-1');
+    expect(c.read(accountsRepo).byId(mail.id)!.since, DateTime(2025, 3, 1));
   });
 }
 

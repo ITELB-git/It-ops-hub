@@ -85,6 +85,59 @@ class EmployeeActions {
     await ref.read(auditServiceProvider).log(u, 'حذف موظف', e.name);
   }
 
+  /// Records an e-mail or a system user name (Odoo, SAP...) for the employee;
+  /// [password] is encrypted in the vault.
+  Future<EmployeeAccount> saveAccount(EmployeeAccount a, {String password = ''}) async {
+    final u = await requirePermission(ref, Permission.editEmployees, 'تسجيل حسابات الموظفين');
+    if (a.identifier.trim().isEmpty) throw StateError(a.isEmail ? 'اكتب عنوان البريد' : 'اكتب اسم المستخدم');
+    final repo = ref.read(accountsRepo);
+    final before = repo.byId(a.id);
+    final saved = EmployeeAccount(
+      id: a.id,
+      employeeId: a.employeeId,
+      system: a.system,
+      identifier: a.identifier.trim(),
+      status: a.status,
+      since: a.since ?? before?.since ?? DateTime.now(),
+      revokedAt: a.status == 'revoked' ? (a.revokedAt ?? DateTime.now()) : null,
+      notes: a.notes,
+      createdBy: before?.createdBy ?? a.createdBy ?? u.id,
+    );
+    repo.save(saved);
+    if (password.trim().isNotEmpty) await ref.read(vaultProvider).put('employees', a.employeeId, saved.vaultKind, password.trim());
+    final emp = ref.read(employeesRepo).byId(a.employeeId);
+    if (saved.isEmail && emp != null && emp.email.isEmpty) {
+      ref.read(employeesRepo).save(Employee.fromJson({...emp.toJson(), 'email': saved.identifier}));
+    }
+    await ref
+        .read(auditServiceProvider)
+        .log(u, before == null ? 'إضافة حساب موظف' : 'تعديل حساب موظف', '${emp?.name ?? ''}: ${saved.systemLabel} ${saved.identifier}');
+    return saved;
+  }
+
+  Future<void> deleteAccount(EmployeeAccount a) async {
+    final u = await requirePermission(ref, Permission.deleteRecords, 'حذف حسابات الموظفين');
+    ref.read(accountsRepo).delete(a.id);
+    await ref.read(auditServiceProvider).log(u, 'حذف حساب موظف', '${a.systemLabel} ${a.identifier}');
+  }
+
+  /// The manager and the IT member who recorded the account.
+  bool canRevealAccount(EmployeeAccount a) {
+    final u = ref.read(sessionProvider);
+    return u != null && (u.can(Permission.revealSecrets) || (a.createdBy != null && a.createdBy == u.id));
+  }
+
+  Future<String?> revealAccountPassword(EmployeeAccount a) async {
+    final u = ref.read(sessionProvider);
+    if (!canRevealAccount(a)) {
+      await ref.read(auditServiceProvider).log(u, 'محاولة مرفوضة', 'كشف كلمة مرور ${a.systemLabel} ${a.identifier}');
+      throw AccessDenied('⛔ كلمة المرور تظهر لمدير تقنية المعلومات ولمن سجّل الحساب فقط');
+    }
+    final v = await ref.read(vaultProvider).reveal('employees', a.employeeId, a.vaultKind);
+    await ref.read(auditServiceProvider).log(u, 'كشف كلمة مرور حساب من الخزنة', '${a.systemLabel} ${a.identifier}');
+    return v;
+  }
+
   Future<String?> revealOsPassword(Employee e) async {
     final u = await requirePermission(ref, Permission.revealSecrets, 'كشف باسويرد جهاز ${e.name}');
     final v = await ref.read(vaultProvider).reveal('employees', e.id, 'os_password');

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/branches.dart';
 import '../../core/di.dart';
+import '../../core/org/org_data.dart';
 import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
@@ -221,12 +222,15 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
   late String _branch = e?.branch ?? Branches.first;
   late Literacy _lit = e?.literacy ?? Literacy.good;
   late EmploymentStatus _status = e?.status ?? EmploymentStatus.active;
+  late String _company = e?.company ?? '';
   late final _c = {
     'name': TextEditingController(text: e?.name),
     'code': TextEditingController(text: e?.code),
     'department': TextEditingController(text: e?.department),
     'grade': TextEditingController(text: e?.grade),
     'phone': TextEditingController(text: e?.phone),
+    'work_phone': TextEditingController(text: e?.workPhone),
+    'personal_phone': TextEditingController(text: e?.personalPhone),
     'whatsapp': TextEditingController(text: e?.whatsapp),
     'email': TextEditingController(text: e?.email),
     'notes': TextEditingController(text: e?.notes),
@@ -238,10 +242,12 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
     'code': 'الرقم الوظيفي',
     'department': 'القسم',
     'grade': 'الوظيفة',
-    'phone': 'الهاتف',
+    'phone': 'الهاتف الأساسي للتواصل',
+    'work_phone': 'هاتف العمل (الرقم الذي أعطته الشركة)',
+    'personal_phone': 'الهاتف الشخصي',
     'whatsapp': 'رقم الواتساب بالصيغة الدولية (مثل +2499...)',
     'email': 'البريد الإلكتروني للعمل',
-    'notes': 'الحسابات الرقمية وملاحظات',
+    'notes': 'ملاحظات',
   };
 
   Future<void> _save() async {
@@ -260,6 +266,9 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
       literacy: _lit,
       status: _status,
       notes: t('notes'),
+      company: _company,
+      workPhone: t('work_phone'),
+      personalPhone: t('personal_phone'),
     );
     final ok = await runAction(context, () async {
       await ref.read(employeeActionsProvider).save(emp, osPassword: _pass.text);
@@ -282,7 +291,7 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
               decoration: InputDecoration(labelText: _labels[k]),
               minLines: k == 'notes' ? 2 : 1,
               maxLines: k == 'notes' ? 4 : 1,
-              textDirection: const {'phone', 'whatsapp', 'email'}.contains(k) ? TextDirection.ltr : null,
+              textDirection: const {'phone', 'work_phone', 'personal_phone', 'whatsapp', 'email'}.contains(k) ? TextDirection.ltr : null,
               validator: switch (k) {
                 'name' => (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
                 'whatsapp' => (v) => (v ?? '').trim().isEmpty || Employee.e164(v!) != null ? null : 'رقم غير صحيح، اكتبه بالصيغة الدولية',
@@ -291,6 +300,20 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
                 ) => (v ?? '').trim().isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v!.trim()) ? null : 'بريد غير صحيح',
                 _ => null,
               },
+            ),
+            gap,
+          ],
+          if (OrgData.options('company').isNotEmpty || _company.isNotEmpty) ...[
+            Select<String>(
+              label: 'الشركة (ضمن المجموعة)',
+              width: null,
+              value: _company,
+              items: {
+                '': '—',
+                ...OrgData.options('company'),
+                if (_company.isNotEmpty && !OrgData.options('company').containsKey(_company)) _company: OrgData.label('company', _company),
+              },
+              onChanged: (v) => setState(() => _company = v),
             ),
             gap,
           ],
