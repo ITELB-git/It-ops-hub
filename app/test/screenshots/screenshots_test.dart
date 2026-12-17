@@ -289,7 +289,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_payment_request.png'));
-      Navigator.of(tester.element(find.text('تجهيز البريد للحسابات'))).pop();
+      Navigator.of(tester.element(find.text('تجهيز البريد للحسابات').first)).pop();
       await tester.pumpAndSettle();
       openVendorForm(tester.element(find.byType(ProcurementPage)), existing: c.read(vendorsRepo).byId('vd-1'));
       await tester.pumpAndSettle();

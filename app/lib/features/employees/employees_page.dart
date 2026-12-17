@@ -1,3 +1,5 @@
+import 'badge_label.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,6 +51,11 @@ class _EmployeesPageState extends ConsumerState<EmployeesPage> {
           title: 'الموظفون والعهد (360°)',
           subtitle: 'ملف شامل لكل موظف: الأجهزة والشرائح والملحقات والحسابات ونماذج الاستلام وإخلاء الطرف',
           actions: [
+            OutlinedButton.icon(
+              onPressed: () => showScanEmployee(context),
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('قراءة باركود'),
+            ),
             if (user?.can(Permission.editEmployees) ?? false)
               FilledButton.icon(
                 onPressed: () => openEmployeeForm(context),

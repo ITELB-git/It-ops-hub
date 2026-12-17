@@ -1,3 +1,5 @@
+import '../../features/employees/badge_label.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -105,7 +107,17 @@ class AdaptiveShell extends ConsumerWidget {
       appBar: AppBar(
         flexibleSpace: const DecoratedBox(decoration: BoxDecoration(gradient: AppColors.darkGradient)),
         title: Text(current.label),
-        actions: const [AlertsBell(light: true), _SyncIndicator(light: true), _BranchMenu(light: true), SizedBox(width: 4)],
+        actions: [
+          IconButton(
+            tooltip: 'قراءة باركود',
+            onPressed: () => showScanEmployee(context),
+            icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+          ),
+          const AlertsBell(light: true),
+          const _SyncIndicator(light: true),
+          const _BranchMenu(light: true),
+          const SizedBox(width: 4),
+        ],
       ),
       drawer: Drawer(
         backgroundColor: AppColors.ink,

@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>لقراءة باركود ملصقات الموظفين والأجهزة</string>
 </dict>
 </plist>

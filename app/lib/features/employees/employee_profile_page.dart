@@ -1,3 +1,5 @@
+import 'badge_label.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -375,6 +377,11 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               onPressed: () => showClearanceSheet(context, ref, e),
               icon: const Icon(Icons.print_outlined),
               label: const Text('نموذج استلام / إخلاء طرف (A4) مع التوقيع'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => showEmployeeLabel(context, e),
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('ملصق باركود'),
             ),
           ],
         ),
