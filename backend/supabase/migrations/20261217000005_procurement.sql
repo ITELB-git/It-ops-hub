@@ -8,7 +8,9 @@
 -- purchases    : a purchase order with its lines in `items` (jsonb):
 --                [{description, category, quantity, unit_price, request_id, received}]
 --                draft -> pending_approval -> approved -> ordered -> received
---                (cancelled at any open step).
+--                (cancelled at any open step). Receiving needs the vendor invoice
+--                scan; the app reads it (Edge Function extract-invoice), compares
+--                it with the order and, once confirmed, adds the items to assets.
 -- Approving needs requests.approve / procurement.approve; the server stamps
 -- who decided and when.
 --
@@ -91,7 +93,16 @@ create table purchases (
   expected_date      date,
   received_date      date,
   invoice_number     text,
-  document_key       text,                         -- quotation / invoice scan in storage
+  document_key       text,                         -- quotation scan in storage (optional)
+  invoice_key        text,                         -- vendor invoice scan: purchases/<id>/invoice-...
+  invoice_sha256     text,
+  invoice_mime       text,
+  invoice_date       date,
+  invoice_total      numeric(14,2),
+  invoice_extracted_json jsonb,                    -- AI reading of the invoice (Edge Function extract-invoice)
+  invoice_extracted_at timestamptz,
+  received_notes     text,                         -- differences accepted at receipt
+  received_by_it_id  uuid references it_users(id),
   notes              text,
   approved_by_it_id  uuid references it_users(id),
   approved_at        timestamptz,
@@ -189,6 +200,13 @@ begin
                       and coalesce(o->>'unit_price','') is distinct from coalesce(n->>'unit_price','')) then
       raise exception 'prices of an approved purchase cannot change' using errcode = '42501';
     end if;
+    if tg_op = 'UPDATE' and new.status = 'received' and old.status <> 'received' then
+      if new.invoice_key is null then
+        raise exception 'upload the vendor invoice before receiving' using errcode = '23514';
+      end if;
+      new.received_by_it_id := me.id;
+      new.received_date := coalesce(new.received_date, current_date);
+    end if;
   end if;
   return new;
 end $$;
@@ -280,6 +298,12 @@ begin
     execute $p$create policy itms_request_forms_write on storage.objects for insert to authenticated
              with check (bucket_id = 'signed-forms' and split_part(name, '/', 1) = 'requests'
                          and public.has_perm('requests.write'))$p$;
+    execute $p$create policy itms_invoices_read on storage.objects for select to authenticated
+             using (bucket_id = 'signed-forms' and split_part(name, '/', 1) = 'purchases'
+                    and public.has_perm('procurement.read'))$p$;
+    execute $p$create policy itms_invoices_write on storage.objects for insert to authenticated
+             with check (bucket_id = 'signed-forms' and split_part(name, '/', 1) = 'purchases'
+                         and public.has_perm('procurement.write'))$p$;
     execute $p$create policy itms_reference_signatures_write on storage.objects for insert to authenticated
              with check (bucket_id = 'signed-forms' and split_part(name, '/', 1) = 'reference'
                          and public.has_perm('settings.manage'))$p$;

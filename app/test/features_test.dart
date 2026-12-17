@@ -329,7 +329,41 @@ void main() {
     expect(c.read(purchasesRepo).byId(po.id)!.isLate, isTrue);
 
     final stockBefore = c.read(devicesRepo).list().where((d) => d.status == AssetStatus.inStock).length;
-    final created = await a.receive(c.read(purchasesRepo).byId(po.id)!, invoiceNumber: 'INV-77');
+    await expectLater(a.receive(c.read(purchasesRepo).byId(po.id)!), throwsA(isA<StateError>())); // no invoice yet
+    final withInvoice = await a.attachInvoice(
+      c.read(purchasesRepo).byId(po.id)!,
+      fileName: 'inv.pdf',
+      bytes: Uint8List.fromList([37, 80, 68, 70]),
+    );
+    expect(await a.readInvoice(withInvoice), isNull); // standalone: typed by hand
+    // The invoice as read: the laptop line matches, the licence line has a different price, one extra line.
+    final check = compareInvoice(withInvoice, {
+      'total': 1400,
+      'lines': [
+        {'description': 'Office licence (annual)', 'quantity': 2, 'unit_price': 25, 'serials': []},
+        {
+          'description': 'DELL Latitude 5440 laptop',
+          'quantity': 2,
+          'unit_price': 650,
+          'serials': ['SN-A1', 'SN-A2'],
+        },
+        {'description': 'Delivery', 'quantity': 1, 'unit_price': 10, 'serials': []},
+      ],
+    });
+    expect(check.lines.firstWhere((x) => x.line == 0).ok, isTrue);
+    expect(check.lines.firstWhere((x) => x.line == 0).serials, ['SN-A1', 'SN-A2']);
+    expect(check.lines.firstWhere((x) => x.line == 1).problems.single, contains('السعر'));
+    expect(check.lines.where((x) => x.line == null).single.description, 'Delivery');
+    expect(check.totals, hasLength(1));
+    final created = await a.receive(
+      c.read(purchasesRepo).byId(po.id)!,
+      invoiceNumber: 'INV-77',
+      serials: {
+        0: ['SN-A1', 'SN-A2'],
+      },
+      notes: 'فرق سعر الرخصة مقبول',
+    );
+    expect(created.map((d) => d.serial), ['SN-A1', 'SN-A2']);
     expect(created, hasLength(2)); // the licence line creates no device
     expect(created.first.hw['ram'], '16GB');
     expect(created.first.condition, 'new');

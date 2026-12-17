@@ -228,7 +228,11 @@ select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111'
 update purchases set status='approved' where id='ff000000-0000-0000-0000-000000000025' returning status, approved_at is not null;
 \echo '   price change after approval (expect ERROR)'
 update purchases set items='[{"description":"Laptop i5","category":"laptop","quantity":2,"unit_price":900}]' where id='ff000000-0000-0000-0000-000000000025';
-update purchases set status='received', items = jsonb_set(items, '{0,received}', 'true') where id='ff000000-0000-0000-0000-000000000025' returning status, total_amount;
+\echo '   receive without the invoice (expect ERROR)'
+update purchases set status='received' where id='ff000000-0000-0000-0000-000000000025';
+update purchases set status='received', invoice_key='purchases/ff/invoice.pdf', invoice_number='INV-1',
+       items = jsonb_set(items, '{0,received}', 'true') where id='ff000000-0000-0000-0000-000000000025'
+  returning status, total_amount, received_by_it_id is not null as stamped, received_date is not null as dated;
 \echo '   documented request: help desk attaches the HR form, cannot verify it'
 select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
 insert into it_requests (id, employee_id, site_id, title, request_type, target_system, hr_form_key, hr_form_sha256, hr_verification)

@@ -96,7 +96,8 @@ Views: `vault_secrets_meta` (secret labels without values) and `v_licenses` (com
 | `vault` | `{action:'put', target_type, target_id, label, username?, value}` stores a secret encrypted with AES-256-GCM. `{action:'reveal', secret_id}` returns `{value}` after `vault_authorize_reveal`. | `VAULT_KEY_ID` (e.g. `k1`), `VAULT_KEY_k1` (32 random bytes, base64). Several keys can live side by side for rotation. |
 | `invite-user` | `{kind:'it_user', email, full_name, role_code, allowed_site_ids?}` needs `users.manage`. `{kind:'employee', employee_id}` needs `employees.write`. `{kind:'resend', it_user_id}` re-sends a pending invitation (needs `users.manage`). | `ITMS_INVITE_REDIRECT_URL` (optional) |
 
-Both functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase provides automatically.
+All functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase provides automatically.
+- `extract-invoice` (`procurement.write`): `POST {purchase_id}` reads the vendor invoice uploaded at `purchases/<id>/invoice-...` with the Claude API (`claude-opus-5-5`, structured JSON: number, date, currency, lines with quantity, unit price and serial numbers, totals) and stores it in `purchases.invoice_extracted_json`. Answers 501 without `ANTHROPIC_API_KEY`; the app then asks for the invoice details by hand.
 
 ## Storage buckets
 All three buckets are private. Access is governed by policies.
@@ -140,4 +141,5 @@ The app compares the reading with `expected_json` (what was printed): missing si
 - Documented requests: the paper form signed by HR is attached (`hr_form_key`, `hr_form_sha256`); an approver compares its signature with the reference signatures in `org_settings.request_signers` and sets `hr_verification` to `verified` (documented) or `rejected` (needs notes). The server stamps who and when. Replacing the scan of a checked form is refused; approving a request that is not documented needs `decision_notes`.
 - Each request is met by a `purchase` (optional `vendor_id` from the registered vendors, then a purchase order) or an `action` (account, handover from stock...; `action_notes` records what was done).
 - `purchases`: purchase order with lines in `items` jsonb (`description, category, quantity, unit_price, request_id, received, hw`). Status: `draft → pending_approval → approved → ordered → received` (`cancelled`). `procurement.approve` approves; prices are locked after approval. Receiving in the app creates the stock devices (condition new, specs, `purchase_cost`) and marks linked requests `ready`.
+- Receiving: the vendor invoice must be uploaded first (the server refuses `received` without `invoice_key`). The app compares the invoice with the order line by line (quantity, price, items missing or extra, total), the person confirms (differences need a reason, kept in `received_notes`), and the received quantities become assets with their serial numbers, cost and vendor.
 - Staff accounts may insert their own requests (`source_channel` ≠ `it_app`, `hr_verification` `missing` or `pending`) and read them.

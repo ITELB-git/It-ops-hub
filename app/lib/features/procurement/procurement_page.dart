@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1356,8 +1358,6 @@ class _PurchaseDetails extends ConsumerStatefulWidget {
 }
 
 class _PurchaseDetailsState extends ConsumerState<_PurchaseDetails> {
-  final _invoice = TextEditingController();
-
   @override
   Widget build(BuildContext context) {
     final p = (ref.watch(purchasesProvider).value ?? const <Purchase>[]).where((x) => x.id == widget.id).firstOrNull;
@@ -1405,6 +1405,8 @@ class _PurchaseDetailsState extends ConsumerState<_PurchaseDetails> {
         if (p.expectedDate != null) kv('موعد التوريد', _date.format(p.expectedDate!)),
         if (p.receivedDate != null) kv('تاريخ الاستلام', _date.format(p.receivedDate!)),
         if (p.invoiceNumber.isNotEmpty) kv('رقم الفاتورة', p.invoiceNumber),
+        if (p.invoiceTotal != null) kv('إجمالي الفاتورة', money(p.invoiceTotal!, p.currency)),
+        if (p.receivedNotes.isNotEmpty) kv('ملاحظات الاستلام', p.receivedNotes),
         if (p.notes.isNotEmpty) kv('ملاحظات', p.notes),
         const SizedBox(height: 12),
         Card(
@@ -1445,18 +1447,53 @@ class _PurchaseDetailsState extends ConsumerState<_PurchaseDetails> {
           ),
         ),
         const SizedBox(height: 16),
-        if (p.status == PurchaseStatus.ordered || p.status == PurchaseStatus.approved) ...[
-          if (canWrite)
-            TextField(
-              controller: _invoice,
-              decoration: const InputDecoration(labelText: 'رقم فاتورة المورد (عند الاستلام)'),
+        if ((p.status == PurchaseStatus.ordered || p.status == PurchaseStatus.approved) && canWrite) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.emerald.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.emerald.withValues(alpha: 0.3)),
             ),
-          const SizedBox(height: 8),
-          Text(
-            'عند الاستلام تُضاف الأجهزة إلى المخزن تلقائياً بحالة "جديد" بمواصفاتها وسعرها، وتصبح طلبات الموظفين المرتبطة جاهزة للتسليم.',
-            style: TextStyle(fontSize: 12, color: AppColors.muted.withValues(alpha: 0.9)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'الاستلام',
+                  style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  p.invoiceKey == null
+                      ? 'عند وصول المشتريات ارفع فاتورة المورد: يقرؤها البرنامج ويطابقها مع أمر الشراء، وبعد تأكيدك تُضاف الأصناف إلى الأصول.'
+                      : (p.invoiceReading == null
+                            ? 'الفاتورة مرفوعة. راجعها وطابقها ثم أكّد الاستلام.'
+                            : 'الفاتورة مرفوعة ومقروءة. راجع المطابقة ثم أكّد الاستلام.'),
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (p.invoiceKey != null)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: AppColors.emerald),
+                        icon: const Icon(Icons.fact_check_outlined),
+                        label: const Text('مطابقة الفاتورة والاستلام'),
+                        onPressed: () => showReceiveReview(context, p.id),
+                      ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: Text(p.invoiceKey == null ? 'رفع فاتورة المورد' : 'استبدال الفاتورة'),
+                      onPressed: () => uploadInvoiceAndReview(context, p),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
         ],
         Wrap(
           spacing: 8,
@@ -1480,18 +1517,6 @@ class _PurchaseDetailsState extends ConsumerState<_PurchaseDetails> {
                 icon: const Icon(Icons.local_shipping_rounded),
                 label: const Text('تم الطلب من المورد'),
                 onPressed: () => runAction(context, () => a.markOrdered(p, expected: p.expectedDate), success: 'تم تسجيل الطلب من المورد'),
-              ),
-            if ((p.status == PurchaseStatus.ordered || p.status == PurchaseStatus.approved) && canWrite)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.emerald),
-                icon: const Icon(Icons.inventory_rounded),
-                label: const Text('استلام وإضافة للمخزن'),
-                onPressed: () async {
-                  final created = await runAction(context, () => a.receive(p, invoiceNumber: _invoice.text));
-                  if (created != null && context.mounted) {
-                    showToast(context, created.isEmpty ? 'تم الاستلام' : 'تم الاستلام وإضافة ${created.length} جهاز إلى المخزن');
-                  }
-                },
               ),
             if (editable && canWrite)
               TextButton.icon(
@@ -1803,6 +1828,314 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Picks the vendor's invoice, uploads it, asks the server to read it, then
+/// opens the comparison with the order.
+Future<void> uploadInvoiceAndReview(BuildContext context, Purchase p) async {
+  final f = await pickBytes(const ['jpg', 'jpeg', 'png', 'pdf'], title: 'اختر صورة أو PDF لفاتورة المورد');
+  if (f == null || !context.mounted) return;
+  final a = ProviderScope.containerOf(context, listen: false).read(procurementActionsProvider);
+  final saved = await runAction(
+    context,
+    () => a.attachInvoice(p, fileName: f.$1, bytes: f.$2),
+    success: 'تم رفع الفاتورة، جارٍ قراءتها...',
+  );
+  if (saved == null || !context.mounted) return;
+  await runAction(context, () => a.readInvoice(saved));
+  if (context.mounted) await showReceiveReview(context, p.id);
+}
+
+Future<void> showReceiveReview(BuildContext context, String purchaseId) => showAdaptiveForm(
+  context,
+  title: 'مطابقة الفاتورة مع أمر الشراء',
+  builder: (_) => _ReceiveReview(id: purchaseId),
+);
+
+class _ReceiveReview extends ConsumerStatefulWidget {
+  const _ReceiveReview({required this.id});
+  final String id;
+  @override
+  ConsumerState<_ReceiveReview> createState() => _ReceiveReviewState();
+}
+
+class _ReceiveReviewState extends ConsumerState<_ReceiveReview> {
+  final _number = TextEditingController();
+  final _total = TextEditingController();
+  final _notes = TextEditingController();
+  DateTime? _date;
+  final _qty = <int, TextEditingController>{};
+  final _serials = <int, TextEditingController>{};
+  String? _filledFrom;
+  bool _accept = false;
+  bool _reading = false;
+
+  /// Fills the fields from the invoice reading (once per reading).
+  void _fill(Purchase p, List<InvoiceCheck> checks) {
+    final r = p.invoiceReading;
+    final sig = '${p.invoiceKey}|${r == null ? '' : jsonEncode(r)}';
+    if (sig == _filledFrom) return;
+    _filledFrom = sig;
+    if (r != null) {
+      if ('${r['invoice_number'] ?? ''}'.isNotEmpty) _number.text = '${r['invoice_number']}';
+      final tot = r['total'];
+      if (tot is num && tot > 0) _total.text = _money.format(tot).replaceAll(',', '');
+      _date = DateTime.tryParse('${r['invoice_date'] ?? ''}') ?? _date;
+    }
+    for (var li = 0; li < p.items.length; li++) {
+      final c = checks.where((x) => x.line == li).firstOrNull;
+      _qty[li] = TextEditingController(text: '${c?.qty ?? p.items[li].quantity}');
+      _serials[li] = TextEditingController(text: (c?.serials ?? const []).join('\n'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = (ref.watch(purchasesProvider).value ?? const <Purchase>[]).where((x) => x.id == widget.id).firstOrNull;
+    if (p == null) return const EmptyState('أمر الشراء غير موجود');
+    if (p.status == PurchaseStatus.received) return const EmptyState('تم استلام أمر الشراء');
+    final a = ref.read(procurementActionsProvider);
+    final server = ref.watch(supabaseProvider) != null;
+    final cmp = compareInvoice(p, p.invoiceReading);
+    _fill(p, cmp.lines);
+    final hasReading = p.invoiceReading != null;
+    final problems = [for (final c in cmp.lines) ...c.problems, ...cmp.totals];
+    final box = BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: AppColors.border),
+      borderRadius: BorderRadius.circular(10),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('${p.code} — ${p.title}${p.vendor.isEmpty ? '' : ' — ${p.vendor}'}', style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        if (p.invoiceKey != null)
+          Container(
+            decoration: box,
+            child: StoredImage(p.invoiceKey!, mime: p.invoiceMime, height: 240),
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              hasReading ? (problems.isEmpty ? Icons.verified_rounded : Icons.warning_amber_rounded) : Icons.edit_note_rounded,
+              color: hasReading ? (problems.isEmpty ? AppColors.emerald : AppColors.amber) : AppColors.muted,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                !hasReading
+                    ? (server ? 'لم تُقرأ الفاتورة بعد' : 'القراءة التلقائية تحتاج الخادم: أدخل بيانات الفاتورة يدوياً')
+                    : (problems.isEmpty ? 'الفاتورة مطابقة لأمر الشراء' : 'توجد فروقات بين الفاتورة وأمر الشراء (${problems.length})'),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: hasReading ? (problems.isEmpty ? AppColors.emerald : AppColors.amber) : AppColors.navy,
+                ),
+              ),
+            ),
+            if (server && !hasReading)
+              TextButton.icon(
+                icon: _reading
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.auto_awesome_outlined, size: 18),
+                label: const Text('قراءة تلقائية'),
+                onPressed: _reading
+                    ? null
+                    : () async {
+                        setState(() => _reading = true);
+                        await runAction(context, () => a.readInvoice(p));
+                        if (mounted) setState(() => _reading = false);
+                      },
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            SizedBox(
+              width: 190,
+              child: TextField(
+                controller: _number,
+                decoration: const InputDecoration(labelText: 'رقم الفاتورة'),
+              ),
+            ),
+            SizedBox(
+              width: 150,
+              child: TextField(
+                controller: _total,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: 'إجمالي الفاتورة', helperText: 'أمر الشراء: ${money(p.total)}'),
+              ),
+            ),
+            SizedBox(
+              width: 170,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                icon: const Icon(Icons.event_rounded, size: 18),
+                label: Text(_date == null ? 'تاريخ الفاتورة' : _date!.toString().substring(0, 10)),
+                onPressed: () async {
+                  final d = await showDatePicker(
+                    context: context,
+                    initialDate: _date ?? DateTime.now(),
+                    firstDate: DateTime.now().subtract(const Duration(days: 730)),
+                    lastDate: DateTime.now().add(const Duration(days: 30)),
+                  );
+                  if (d != null) setState(() => _date = d);
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        for (var li = 0; li < p.items.length; li++) _line(p, li, cmp.lines.where((c) => c.line == li).firstOrNull, hasReading),
+        for (final c in cmp.lines.where((c) => c.line == null))
+          Card(
+            color: AppColors.rose.withValues(alpha: 0.05),
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.add_circle_outline, color: AppColors.rose),
+              title: Text(c.description),
+              subtitle: Text('${c.problems.join('، ')} — ${c.qty ?? 0} × ${money(c.unitPrice ?? 0)}'),
+            ),
+          ),
+        for (final m in cmp.totals)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              '• $m',
+              style: const TextStyle(color: AppColors.amber, fontWeight: FontWeight.w700),
+            ),
+          ),
+        if (problems.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          TextField(
+            controller: _notes,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'سبب قبول الفروقات (إلزامي)'),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _accept,
+            onChanged: (v) => setState(() => _accept = v ?? false),
+            title: const Text('راجعت الفروقات وأؤكد الاستلام بالكميات المدخلة أعلاه'),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.emerald, minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.inventory_rounded),
+          label: const Text('تأكيد الاستلام وإضافة الأصناف إلى الأصول'),
+          onPressed: () async {
+            if (problems.isNotEmpty && (!_accept || _notes.text.trim().isEmpty)) {
+              return showToast(context, 'اكتب سبب قبول الفروقات وأكّد المراجعة', error: true);
+            }
+            if (_number.text.trim().isEmpty) return showToast(context, 'أدخل رقم الفاتورة', error: true);
+            final created = await runAction(
+              context,
+              () => a.receive(
+                p,
+                invoiceNumber: _number.text,
+                invoiceDate: _date,
+                invoiceTotal: double.tryParse(_total.text.replaceAll(',', '')),
+                receivedQty: {for (final e in _qty.entries) e.key: int.tryParse(e.value.text) ?? 0},
+                serials: {for (final e in _serials.entries) e.key: e.value.text.split(RegExp(r'[\n,،]+'))},
+                notes: problems.isEmpty ? '' : '${_notes.text.trim()} (${problems.join('؛ ')})',
+              ),
+            );
+            if (created != null && context.mounted) {
+              showToast(context, created.isEmpty ? 'تم الاستلام' : 'تم الاستلام وإضافة ${created.length} أصل إلى المخزن');
+              Navigator.pop(context);
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _line(Purchase p, int li, InvoiceCheck? c, bool hasReading) {
+    final i = p.items[li];
+    final device = i.category != null;
+    final ok = c?.ok ?? false;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  !hasReading ? Icons.radio_button_unchecked : (ok ? Icons.check_circle_rounded : Icons.error_outline_rounded),
+                  color: !hasReading ? AppColors.muted : (ok ? AppColors.emerald : AppColors.amber),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(i.description, style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+                Text('المطلوب: ${i.quantity} × ${money(i.unitPrice)}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              ],
+            ),
+            if (hasReading && c != null && c.invoiceLine != null && c.description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, right: 28),
+                child: Text(
+                  'في الفاتورة: ${c.description} — ${c.qty} × ${money(c.unitPrice ?? 0)}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.sky),
+                ),
+              ),
+            if (c != null && c.problems.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, right: 28),
+                child: Text(
+                  c.problems.join('، '),
+                  style: const TextStyle(fontSize: 12, color: AppColors.amber, fontWeight: FontWeight.w700),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 140,
+                  child: TextField(
+                    controller: _qty[li],
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(labelText: 'الكمية المستلمة'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                if (device)
+                  Expanded(
+                    child: TextField(
+                      controller: _serials[li],
+                      minLines: 1,
+                      maxLines: 4,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(labelText: 'الأرقام التسلسلية (سطر لكل جهاز)'),
+                    ),
+                  )
+                else
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 14),
+                      child: Text('ليس جهازاً: لا يُضاف إلى الأصول', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -190,6 +190,7 @@ void addSampleProcurement(LocalStore store) {
     req(7, 'phone', 'phone', 'استبدال هاتف العمل (الشاشة مكسورة)', 'fulfilled', how: 'action'),
     req(8, 'software', null, 'رخصة برنامج تصميم', 'rejected', prio: 'low', hr: 'rejected'),
   ]);
+  store.setMeta('file:purchases/po-2/invoice.jpg', base64Encode(File('test/fixtures/invoice_sample.jpg').readAsBytesSync()));
   for (var i = 0; i <= 8; i++) {
     store.setMeta('file:requests/rq-$i/form.jpg', form);
   }
@@ -262,4 +263,29 @@ void addSampleProcurement(LocalStore store) {
       {'description': 'RAM DDR4 8GB', 'quantity': 4, 'unit_price': 22, 'received': false},
     ], created: 1),
   ]);
+  final po2 = store.get('purchases', 'po-2')!;
+  store.put('purchases', {
+    ...po2,
+    'invoice_key': 'purchases/po-2/invoice.jpg',
+    'invoice_mime': 'image/jpeg',
+    'invoice_extracted_json': {
+      'vendor_name': 'Sample Computers Co.',
+      'invoice_number': 'INV-2026-0418',
+      'invoice_date': '2026-12-15',
+      'currency': 'USD',
+      'lines': [
+        {
+          'description': 'Dell Latitude 5440 i5/16GB/512GB',
+          'quantity': 2,
+          'unit_price': 650,
+          'line_total': 1300,
+          'serials': ['5CD4-11A2', '5CD4-11A3'],
+        },
+        {'description': 'Delivery', 'quantity': 1, 'unit_price': 10, 'line_total': 10, 'serials': []},
+      ],
+      'subtotal': 1310,
+      'tax': 0,
+      'total': 1310,
+    },
+  });
 }

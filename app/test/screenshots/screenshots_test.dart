@@ -148,7 +148,22 @@ void main() {
       showPurchaseDetails(tester.element(find.byType(ProcurementPage)), c.read(purchasesRepo).byId('po-2')!);
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_purchase_details.png'));
-      Navigator.of(tester.element(find.text('استلام وإضافة للمخزن'))).pop();
+      Navigator.of(tester.element(find.text('مطابقة الفاتورة والاستلام'))).pop();
+      await tester.pumpAndSettle();
+      showReceiveReview(tester.element(find.byType(ProcurementPage)), 'po-2');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        for (final el in find.byType(Image).evaluate()) {
+          await precacheImage((el.widget as Image).image, el);
+        }
+      });
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_invoice_check.png'));
+      await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_invoice_check_2.png'));
+      Navigator.of(tester.element(find.text('تأكيد الاستلام وإضافة الأصناف إلى الأصول'))).pop();
       await tester.pumpAndSettle();
       openPurchaseFromRequests(tester.element(find.byType(ProcurementPage)), [c.read(requestsRepo).byId('rq-3')!]);
       await tester.pumpAndSettle();

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 
 import '../../core/di.dart';
 import '../../core/io/stored_files.dart';
@@ -350,37 +351,106 @@ class ProcurementActions {
     await _log('إرسال أمر شراء للمورد', '${p.code}${p.vendor.isEmpty ? '' : ' — ${p.vendor}'}');
   }
 
-  /// Receives the order: every line with a device category becomes
-  /// [PurchaseItem.quantity] new devices in stock (condition "new", the line's
-  /// specs, cost and date), and linked requests become "ready to hand over".
+  /// Attaches the vendor's invoice (image or PDF) to the order.
+  Future<Purchase> attachInvoice(Purchase p, {required String fileName, required Uint8List bytes}) async {
+    await _need('procurement.write', 'رفع فاتورة المورد');
+    if (p.status != PurchaseStatus.ordered && p.status != PurchaseStatus.approved) {
+      throw StateError('ارفع الفاتورة عند الاستلام (أمر الشراء ${p.status.label})');
+    }
+    if (bytes.length > 20 * 1024 * 1024) throw StateError('حجم الملف أكبر من 20 ميجابايت');
+    final sha = crypto.sha256.convert(bytes).toString();
+    final mime = StoredFiles.mimeOf(fileName);
+    final key = 'purchases/${p.id}/invoice-${sha.substring(0, 12)}.${StoredFiles.extOf(mime)}';
+    await ref.read(storedFilesProvider).put(key, bytes, mime);
+    final saved = p.copyWith(invoiceKey: key, invoiceSha256: sha, invoiceMime: mime);
+    // A new file needs a new reading.
+    ref.read(purchasesRepo).save(saved);
+    writeRow(ref.read(storeProvider), 'purchases', {'id': p.id, 'invoice_extracted_json': null});
+    ref.invalidate(storedFileProvider(key));
+    await _log('رفع فاتورة مورد', '${p.code}${p.vendor.isEmpty ? '' : ' — ${p.vendor}'}');
+    return ref.read(purchasesRepo).byId(p.id)!;
+  }
+
+  /// Reads the invoice with the server's AI (Edge Function extract-invoice).
+  /// Returns null when reading is not available (standalone, or not
+  /// configured on the server): the person then types the invoice details.
+  Future<Map<String, dynamic>?> readInvoice(Purchase p) async {
+    await _need('procurement.write', 'قراءة فاتورة المورد');
+    final c = ref.read(supabaseProvider);
+    if (c == null || p.invoiceKey == null) return null;
+    await ref.read(syncProvider.notifier).syncNow(); // the order and its file must be on the server
+    try {
+      final r = await c.functions.invoke('extract-invoice', body: {'purchase_id': p.id});
+      final data = Map<String, dynamic>.from(r.data as Map);
+      final reading = Map<String, dynamic>.from(data['extracted'] as Map);
+      ref.read(purchasesRepo).save(p.copyWith(invoiceReading: reading));
+      return reading;
+    } on FunctionException catch (e) {
+      if (e.status == 501) return null;
+      final d = e.details;
+      throw StateError(d is Map && d['error'] != null ? '${d['error']}' : 'تعذرت قراءة الفاتورة (${e.status})');
+    }
+  }
+
+  /// Receives the order after the invoice was checked. [receivedQty] and
+  /// [serials] are per line (index in [Purchase.items]); missing entries mean
+  /// "as ordered" / "no serials". Every line with a device category becomes
+  /// that many new devices in stock (condition "new", the line's specs, cost,
+  /// serial numbers), and linked requests become "ready to hand over".
   /// Returns the devices created.
-  Future<List<Device>> receive(Purchase p, {String invoiceNumber = ''}) async {
+  Future<List<Device>> receive(
+    Purchase p, {
+    String invoiceNumber = '',
+    DateTime? invoiceDate,
+    double? invoiceTotal,
+    Map<int, int> receivedQty = const {},
+    Map<int, List<String>> serials = const {},
+    String notes = '',
+  }) async {
     await _need('procurement.write', 'استلام المشتريات');
     if (p.status != PurchaseStatus.ordered && p.status != PurchaseStatus.approved) {
       throw StateError('لا يمكن استلام أمر شراء ${p.status.label}');
     }
+    if (p.invoiceKey == null) throw StateError('ارفع فاتورة المورد أولاً');
     final created = <Device>[];
     final today = DateTime.now();
     final date = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
     var seq = DateTime.now().millisecondsSinceEpoch % 100000;
-    for (final i in p.items) {
-      if (i.received || i.category == null) continue;
-      for (var n = 0; n < i.quantity; n++) {
-        final d = Device(
-          id: newId(),
-          code: 'DEV-${seq++}',
-          category: i.category!,
-          model: i.description,
-          branch: p.branch,
-          status: AssetStatus.inStock,
-          condition: 'new',
-          hw: DeviceType.ofCategory(i.category!) == DeviceType.computer ? i.hw : const {},
-          notes: 'مستلم من أمر الشراء ${p.code}${p.vendor.isEmpty ? '' : ' — المورد: ${p.vendor}'}',
-        );
-        await ref.read(deviceActionsProvider).save(d);
-        writeRow(ref.read(storeProvider), 'assets', {'id': d.id, 'purchase_date': date, 'purchase_cost': i.unitPrice});
-        created.add(d);
+    final items = <PurchaseItem>[];
+    for (var li = 0; li < p.items.length; li++) {
+      final i = p.items[li];
+      final qty = (receivedQty[li] ?? i.quantity).clamp(0, 100000);
+      final sn = [
+        for (final x in serials[li] ?? const <String>[])
+          if (x.trim().isNotEmpty) x.trim(),
+      ];
+      if (!i.received && i.category != null) {
+        for (var n = 0; n < qty; n++) {
+          final d = Device(
+            id: newId(),
+            code: 'DEV-${seq++}',
+            category: i.category!,
+            model: i.description,
+            serial: n < sn.length ? sn[n] : '',
+            branch: p.branch,
+            status: AssetStatus.inStock,
+            condition: 'new',
+            hw: DeviceType.ofCategory(i.category!) == DeviceType.computer ? i.hw : const {},
+            notes:
+                'مستلم من أمر الشراء ${p.code}${p.vendor.isEmpty ? '' : ' — المورد: ${p.vendor}'}'
+                '${invoiceNumber.trim().isEmpty ? '' : ' — فاتورة ${invoiceNumber.trim()}'}',
+          );
+          await ref.read(deviceActionsProvider).save(d);
+          writeRow(ref.read(storeProvider), 'assets', {
+            'id': d.id,
+            'purchase_date': date,
+            'purchase_cost': i.unitPrice,
+            if (p.vendorId != null) 'vendor_id': p.vendorId,
+          });
+          created.add(d);
+        }
       }
+      items.add(i.copyWith(received: true, receivedQty: qty, serials: sn));
     }
     ref
         .read(purchasesRepo)
@@ -389,7 +459,10 @@ class ProcurementActions {
             status: PurchaseStatus.received,
             receivedDate: today,
             invoiceNumber: invoiceNumber.trim().isEmpty ? null : invoiceNumber.trim(),
-            items: [for (final i in p.items) i.copyWith(received: true)],
+            invoiceDate: invoiceDate,
+            invoiceTotal: invoiceTotal,
+            receivedNotes: notes.trim().isEmpty ? null : notes.trim(),
+            items: items,
           ),
         );
     final requests = ref.read(requestsRepo);
@@ -399,7 +472,11 @@ class ProcurementActions {
         requests.save(r.copyWith(status: RequestStatus.ready, purchaseId: p.id));
       }
     }
-    await _log('استلام مشتريات', '${p.code} — ${created.length} جهاز أُضيف للمخزن');
+    await _log(
+      'استلام مشتريات',
+      '${p.code} — فاتورة ${invoiceNumber.trim().isEmpty ? '-' : invoiceNumber.trim()} — ${created.length} أصل أُضيف للمخزن'
+          '${notes.trim().isEmpty ? '' : ' — $notes'}',
+    );
     return created;
   }
 
@@ -493,3 +570,112 @@ abstract final class RequestSigners {
 }
 
 final requestSignersProvider = Provider<List<RequestSigner>>((ref) => RequestSigners.read(ref.watch(storeProvider)));
+
+/// One line of the comparison between the order and the vendor's invoice.
+class InvoiceCheck {
+  const InvoiceCheck({
+    required this.line,
+    this.invoiceLine,
+    this.description = '',
+    this.qty,
+    this.unitPrice,
+    this.serials = const [],
+    this.problems = const [],
+  });
+
+  /// Index in [Purchase.items]; null for an invoice line that is not on the order.
+  final int? line;
+  final int? invoiceLine;
+  final String description;
+  final int? qty;
+  final double? unitPrice;
+  final List<String> serials;
+  final List<String> problems;
+
+  bool get ok => problems.isEmpty;
+}
+
+String _words(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+double _similarity(String a, String b) {
+  final x = _words(a).split(' ').where((w) => w.length > 1).toSet();
+  final y = _words(b).split(' ').where((w) => w.length > 1).toSet();
+  if (x.isEmpty || y.isEmpty) return 0;
+  return x.intersection(y).length / (x.length < y.length ? x.length : y.length);
+}
+
+num _num(Object? v) => v is num ? v : (num.tryParse('${v ?? ''}'.replaceAll(',', '')) ?? 0);
+
+/// Matches the invoice lines with the order lines (by description, then by
+/// position) and lists every difference in quantity, price, missing or
+/// extra items, and the total.
+({List<InvoiceCheck> lines, List<String> totals}) compareInvoice(Purchase p, Map<String, dynamic>? reading) {
+  final inv = [
+    for (final x in (reading?['lines'] as List?) ?? const [])
+      if (x is Map) Map<String, dynamic>.from(x),
+  ];
+  final used = <int>{};
+  final out = <InvoiceCheck>[];
+  for (var li = 0; li < p.items.length; li++) {
+    final it = p.items[li];
+    var best = -1;
+    var score = 0.0;
+    for (var k = 0; k < inv.length; k++) {
+      if (used.contains(k)) continue;
+      final s = _similarity(it.description, '${inv[k]['description'] ?? ''}');
+      if (s > score) {
+        score = s;
+        best = k;
+      }
+    }
+    if (best < 0 || score < 0.3) {
+      // Same position, if that invoice line is still free and the counts agree.
+      best = (inv.length == p.items.length && !used.contains(li)) ? li : -1;
+    }
+    if (best < 0) {
+      out.add(InvoiceCheck(line: li, description: it.description, problems: const ['غير موجود في الفاتورة']));
+      continue;
+    }
+    used.add(best);
+    final x = inv[best];
+    final q = _num(x['quantity']).toInt();
+    final price = _num(x['unit_price']).toDouble();
+    final problems = <String>[
+      if (q != it.quantity) 'الكمية في الفاتورة $q والمطلوب ${it.quantity}',
+      if (price > 0 && (price - it.unitPrice).abs() > 0.009)
+        'السعر في الفاتورة ${price.toStringAsFixed(2)} والمعتمد ${it.unitPrice.toStringAsFixed(2)}',
+    ];
+    out.add(
+      InvoiceCheck(
+        line: li,
+        invoiceLine: best,
+        description: '${x['description'] ?? ''}',
+        qty: q,
+        unitPrice: price,
+        serials: [for (final s in (x['serials'] as List?) ?? const []) '$s'],
+        problems: problems,
+      ),
+    );
+  }
+  for (var k = 0; k < inv.length; k++) {
+    if (used.contains(k)) continue;
+    out.add(
+      InvoiceCheck(
+        line: null,
+        invoiceLine: k,
+        description: '${inv[k]['description'] ?? ''}',
+        qty: _num(inv[k]['quantity']).toInt(),
+        unitPrice: _num(inv[k]['unit_price']).toDouble(),
+        problems: const ['في الفاتورة وليس في أمر الشراء'],
+      ),
+    );
+  }
+  final totals = <String>[];
+  final invTotal = _num(reading?['total']).toDouble();
+  final invSub = _num(reading?['subtotal']).toDouble();
+  final base = invSub > 0 ? invSub : invTotal;
+  if (reading != null && base > 0 && (base - p.total).abs() > 0.009) {
+    totals.add('إجمالي الفاتورة${invSub > 0 ? ' قبل الضريبة' : ''} ${base.toStringAsFixed(2)} وإجمالي الأمر ${p.total.toStringAsFixed(2)}');
+  }
+  return (lines: out, totals: totals);
+}

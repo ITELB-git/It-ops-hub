@@ -314,6 +314,8 @@ class PurchaseItem {
     this.requestId,
     this.received = false,
     this.hw = const {},
+    this.receivedQty,
+    this.serials = const [],
   });
 
   final String description;
@@ -324,9 +326,15 @@ class PurchaseItem {
   final bool received;
   final Map<String, String> hw; // specs for devices created on receipt
 
+  /// Quantity actually received (null: not received yet).
+  final int? receivedQty;
+
+  /// Serial numbers / IMEIs recorded at receipt (from the invoice or typed).
+  final List<String> serials;
+
   double get total => quantity * unitPrice;
 
-  PurchaseItem copyWith({bool? received}) => PurchaseItem(
+  PurchaseItem copyWith({bool? received, int? receivedQty, List<String>? serials}) => PurchaseItem(
     description: description,
     category: category,
     quantity: quantity,
@@ -334,6 +342,8 @@ class PurchaseItem {
     requestId: requestId,
     received: received ?? this.received,
     hw: hw,
+    receivedQty: receivedQty ?? this.receivedQty,
+    serials: serials ?? this.serials,
   );
 
   factory PurchaseItem.fromJson(Map<String, dynamic> j) => PurchaseItem(
@@ -344,6 +354,8 @@ class PurchaseItem {
     requestId: sn(j, 'request_id'),
     received: j['received'] == true,
     hw: {for (final e in ((j['hw'] ?? const {}) as Map).entries) '${e.key}': '${e.value}'},
+    receivedQty: (j['received_qty'] as num?)?.toInt(),
+    serials: [for (final x in (j['serials'] as List?) ?? const []) '$x'],
   );
 
   Map<String, dynamic> toJson() => {
@@ -354,6 +366,8 @@ class PurchaseItem {
     if (requestId != null) 'request_id': requestId,
     'received': received,
     if (hw.isNotEmpty) 'hw': hw,
+    if (receivedQty != null) 'received_qty': receivedQty,
+    if (serials.isNotEmpty) 'serials': serials,
   };
 }
 
@@ -375,6 +389,13 @@ class Purchase implements Entity {
     this.invoiceNumber = '',
     this.notes = '',
     this.approvedAt,
+    this.invoiceKey,
+    this.invoiceSha256,
+    this.invoiceMime,
+    this.invoiceDate,
+    this.invoiceTotal,
+    this.invoiceReading,
+    this.receivedNotes = '',
     required this.createdAt,
   });
 
@@ -394,6 +415,15 @@ class Purchase implements Entity {
   final String invoiceNumber;
   final String notes;
   final DateTime? approvedAt;
+  final String? invoiceKey; // vendor invoice scan
+  final String? invoiceSha256;
+  final String? invoiceMime;
+  final DateTime? invoiceDate;
+  final double? invoiceTotal;
+
+  /// What was read from the invoice (AI on the server, or typed by hand).
+  final Map<String, dynamic>? invoiceReading;
+  final String receivedNotes;
   final DateTime createdAt;
 
   String get code => number ?? 'PO-${id.substring(0, 6).toUpperCase()}';
@@ -415,6 +445,13 @@ class Purchase implements Entity {
     DateTime? receivedDate,
     String? invoiceNumber,
     DateTime? approvedAt,
+    String? invoiceKey,
+    String? invoiceSha256,
+    String? invoiceMime,
+    DateTime? invoiceDate,
+    double? invoiceTotal,
+    Map<String, dynamic>? invoiceReading,
+    String? receivedNotes,
   }) => Purchase(
     id: id,
     number: number ?? this.number,
@@ -431,6 +468,13 @@ class Purchase implements Entity {
     invoiceNumber: invoiceNumber ?? this.invoiceNumber,
     notes: notes,
     approvedAt: approvedAt ?? this.approvedAt,
+    invoiceKey: invoiceKey ?? this.invoiceKey,
+    invoiceSha256: invoiceSha256 ?? this.invoiceSha256,
+    invoiceMime: invoiceMime ?? this.invoiceMime,
+    invoiceDate: invoiceDate ?? this.invoiceDate,
+    invoiceTotal: invoiceTotal ?? this.invoiceTotal,
+    invoiceReading: invoiceReading ?? this.invoiceReading,
+    receivedNotes: receivedNotes ?? this.receivedNotes,
     createdAt: createdAt,
   );
 
@@ -457,6 +501,13 @@ class Purchase implements Entity {
     invoiceNumber: s(j, 'invoice_number'),
     notes: s(j, 'notes'),
     approvedAt: dt(j, 'approved_at'),
+    invoiceKey: sn(j, 'invoice_key'),
+    invoiceSha256: sn(j, 'invoice_sha256'),
+    invoiceMime: sn(j, 'invoice_mime'),
+    invoiceDate: _d(j, 'invoice_date'),
+    invoiceTotal: (j['invoice_total'] as num?)?.toDouble() ?? double.tryParse('${j['invoice_total'] ?? ''}'),
+    invoiceReading: j['invoice_extracted_json'] is Map ? Map<String, dynamic>.from(j['invoice_extracted_json'] as Map) : null,
+    receivedNotes: s(j, 'received_notes'),
     createdAt: dt(j, 'created_at') ?? DateTime.now(),
   );
 
@@ -477,6 +528,13 @@ class Purchase implements Entity {
     'received_date': _ds(receivedDate),
     'invoice_number': invoiceNumber.isEmpty ? null : invoiceNumber,
     'notes': notes.isEmpty ? null : notes,
+    'invoice_key': invoiceKey,
+    'invoice_sha256': invoiceSha256,
+    'invoice_mime': invoiceMime,
+    'invoice_date': _ds(invoiceDate),
+    'invoice_total': invoiceTotal,
+    'invoice_extracted_json': invoiceReading,
+    'received_notes': receivedNotes.isEmpty ? null : receivedNotes,
     'created_at': createdAt.toUtc().toIso8601String(),
   };
 }
