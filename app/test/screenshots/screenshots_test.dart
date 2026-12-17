@@ -150,7 +150,7 @@ void main() {
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_purchase_details.png'));
       Navigator.of(tester.element(find.text('استلام وإضافة للمخزن'))).pop();
       await tester.pumpAndSettle();
-      openPurchaseFromRequests(tester.element(find.byType(ProcurementPage)), [c.read(requestsRepo).byId('rq-2')!]);
+      openPurchaseFromRequests(tester.element(find.byType(ProcurementPage)), [c.read(requestsRepo).byId('rq-3')!]);
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_purchase_form.png'));
       Navigator.of(tester.element(find.text('حفظ كمسودة'))).pop();
