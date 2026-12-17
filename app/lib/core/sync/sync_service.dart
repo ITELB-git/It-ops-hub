@@ -29,6 +29,7 @@ class SyncService {
     'employees',
     'assets',
     'asset_accessories',
+    'asset_events',
     'sim_cards',
     'tickets',
     'purchases',

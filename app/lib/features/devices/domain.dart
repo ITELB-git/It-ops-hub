@@ -23,7 +23,32 @@ enum DeviceType {
   };
 
   /// Network gear keeps an admin panel password; others keep an OS/login password.
-  String get secretKind => this == network ? 'admin_password' : 'os_password';
+  String get secretKind => this == network || this == printer || this == other ? 'admin_password' : 'os_password';
+
+  /// The credentials kept (encrypted) for this kind of device, with their labels.
+  List<(String, String)> get credentials => switch (this) {
+    network => const [
+      ('admin_username', 'اسم المستخدم لصفحة الإعدادات'),
+      ('admin_password', 'كلمة مرور صفحة الإعدادات'),
+      ('wifi_password', 'كلمة مرور الواي فاي'),
+    ],
+    computer || mobile => const [('os_username', 'اسم المستخدم'), ('os_password', 'كلمة المرور / رمز القفل')],
+    _ => const [('admin_username', 'اسم المستخدم لصفحة الإعدادات'), ('admin_password', 'كلمة مرور صفحة الإعدادات')],
+  };
+
+  /// Usually used by everyone rather than given to one employee.
+  bool get usuallyShared => this == network || this == printer;
+}
+
+/// Who a device is for: one employee, or all employees (router, printer...).
+enum DeviceScope {
+  employee('employee', 'لموظف'),
+  shared('shared', 'مشترك لجميع الموظفين');
+
+  const DeviceScope(this.db, this.label);
+  final String db;
+  final String label;
+  static DeviceScope parse(String? v) => v == 'shared' ? shared : employee;
 }
 
 /// Common hardware values offered in the spec pickers (devices and purchase lines).
@@ -50,6 +75,14 @@ abstract final class HwOptions {
   static const storages = ['128GB SSD', '256GB SSD', '512GB SSD', '1TB SSD', '2TB SSD', '500GB HDD', '1TB HDD', '256GB SSD + 1TB HDD'];
   static const laptopScreens = ['11.6', '13.3', '14', '15.6', '16', '17.3'];
   static const desktopScreens = ['19.5', '21.5', '23.8', '27', '32'];
+  static const labels = {
+    'cpu': 'المعالج',
+    'ram': 'الرام',
+    'storage': 'التخزين',
+    'gpu': 'كرت الشاشة',
+    'gpu_model': 'نوع كرت الشاشة',
+    'screen': 'الشاشة',
+  };
 }
 
 enum AssetStatus {
@@ -87,6 +120,9 @@ class Device implements Entity {
     this.notes = '',
     this.hw = const {},
     this.condition = 'good',
+    this.scope = DeviceScope.employee,
+    this.registeredBy,
+    this.createdAt,
   }) : status = assignedEmployeeId != null
            ? AssetStatus.assigned
            : (status == null || status == AssetStatus.assigned ? AssetStatus.deployed : status);
@@ -113,6 +149,16 @@ class Device implements Entity {
 
   /// Server `condition_grade`: new | good | fair | damaged.
   final String condition;
+
+  /// Personal (may be in an employee's custody) or shared by everyone.
+  final DeviceScope scope;
+
+  /// IT member who registered the device: with the manager, the only one who
+  /// may reveal its credentials.
+  final String? registeredBy;
+  final DateTime? createdAt;
+
+  bool get shared => scope == DeviceScope.shared;
 
   static const conditions = {'new': 'جديد', 'good': 'مستخدم — حالة جيدة', 'fair': 'مستخدم — حالة مقبولة', 'damaged': 'تالف / يحتاج صيانة'};
   String get conditionLabel => conditions[condition] ?? condition;
@@ -154,6 +200,9 @@ class Device implements Entity {
           if (e.value != null && '${e.value}'.isNotEmpty) '${e.key}': '${e.value}',
       },
       condition: s(j, 'condition_grade', 'good'),
+      scope: DeviceScope.parse(sn(j, 'usage_scope')),
+      registeredBy: sn(j, 'created_by_it_id'),
+      createdAt: dt(j, 'created_at'),
     );
   }
 
@@ -180,6 +229,9 @@ class Device implements Entity {
     'assigned_employee_id': assignedEmployeeId,
     'status': status.db,
     'notes': _blank(notes),
+    'usage_scope': scope.db,
+    if (registeredBy != null) 'created_by_it_id': registeredBy,
+    if (createdAt != null) 'created_at': createdAt!.toUtc().toIso8601String(),
   };
 
   Device copyWith({String? assignedEmployeeId, bool clearEmployee = false, AssetStatus? status}) => Device(
@@ -200,6 +252,33 @@ class Device implements Entity {
     notes: notes,
     hw: hw,
     condition: condition,
+    scope: scope,
+    registeredBy: registeredBy,
+    createdAt: createdAt,
+  );
+
+  /// The same device, registered by [by] now (kept if already set).
+  Device registered(String by) => Device(
+    id: id,
+    code: code,
+    category: category,
+    brand: brand,
+    model: model,
+    serial: serial,
+    branch: branch,
+    location: location,
+    specs: specs,
+    osType: osType,
+    ssid: ssid,
+    adminUrl: adminUrl,
+    assignedEmployeeId: assignedEmployeeId,
+    status: status,
+    notes: notes,
+    hw: hw,
+    condition: condition,
+    scope: scope,
+    registeredBy: registeredBy ?? by,
+    createdAt: createdAt ?? DateTime.now(),
   );
 
   bool matches(String q) {
@@ -249,5 +328,77 @@ class AssetAccessory implements Entity {
     'phone' || 'tablet' => const ['charger', 'cover', 'box'],
     'mifi' => const ['charger'],
     _ => const [],
+  };
+}
+
+/// One entry of a device's history (server `asset_events`).
+enum AssetEventType {
+  registered('registered', 'تسجيل الجهاز'),
+  moved('moved', 'نقل'),
+  handover('handover', 'تسليم لموظف'),
+  returned('returned', 'إرجاع للمخزن'),
+  transferred('transferred', 'تحويل بين موظفين'),
+  upgraded('upgraded', 'ترقية'),
+  status('status', 'تغيير الوضع'),
+  condition('condition', 'تغيير الحالة'),
+  credentials('credentials', 'تحديث بيانات الدخول'),
+  note('note', 'ملاحظة');
+
+  const AssetEventType(this.db, this.label);
+  final String db;
+  final String label;
+  static AssetEventType parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => note);
+
+  /// Events after which the device is in a new place or with a new holder.
+  bool get placesDevice => this == registered || this == moved || this == handover || this == returned || this == transferred;
+}
+
+class AssetEvent implements Entity {
+  AssetEvent({
+    required this.id,
+    required this.assetId,
+    required this.type,
+    required this.summary,
+    this.details = const {},
+    this.branch = '',
+    this.employeeId,
+    this.byItUserId,
+    required this.at,
+  });
+
+  @override
+  final String id;
+  final String assetId;
+  final AssetEventType type;
+  final String summary;
+  final Map<String, dynamic> details;
+  final String branch;
+  final String? employeeId;
+  final String? byItUserId;
+  final DateTime at;
+
+  factory AssetEvent.fromJson(Map<String, dynamic> j) => AssetEvent(
+    id: s(j, 'id'),
+    assetId: s(j, 'asset_id'),
+    type: AssetEventType.parse(sn(j, 'event_type')),
+    summary: s(j, 'summary'),
+    details: j['details'] is Map ? Map<String, dynamic>.from(j['details'] as Map) : const {},
+    branch: OrgData.siteCodeOf(sn(j, 'site_id')),
+    employeeId: sn(j, 'employee_id'),
+    byItUserId: sn(j, 'by_it_id'),
+    at: dt(j, 'occurred_at') ?? DateTime.now(),
+  );
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'asset_id': assetId,
+    'event_type': type.db,
+    'summary': summary,
+    'details': details,
+    'site_id': OrgData.siteIdOf(branch),
+    'employee_id': employeeId,
+    'by_it_id': byItUserId,
+    'occurred_at': at.toUtc().toIso8601String(),
   };
 }

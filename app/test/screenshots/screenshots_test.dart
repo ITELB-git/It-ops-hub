@@ -18,6 +18,7 @@ import 'package:it_ops_hub/core/di.dart';
 import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/features/custody/custody_docs_page.dart';
+import 'package:it_ops_hub/features/devices/device_details.dart';
 import 'package:it_ops_hub/features/devices/devices_page.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/features/procurement/inquiries_panel.dart';
@@ -70,6 +71,7 @@ void main() {
         auth.setOverride(id('دعم فني تجريبي'), 'custody.write', true);
         auth.setOverride(id('دعم فني تجريبي'), 'export.run', false);
         auth.updateUser(id('دعم فني موقوف'), active: false);
+        addSampleDeviceHistory(store, registeredBy: id('أخصائي شبكات تجريبي'));
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -137,6 +139,28 @@ void main() {
       openDeviceForm(tester.element(find.byType(DevicesPage)), existing: c.read(devicesRepo).byId(laptop.id));
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_form.png'));
+      Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
+      await tester.pumpAndSettle();
+
+      // Device details: a shared router (settings, credentials hidden) and a laptop with its history.
+      final router = c.read(devicesRepo).list().firstWhere((d) => d.type == DeviceType.network && d.shared);
+      showDeviceDetails(tester.element(find.byType(DevicesPage)), router.id);
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_details_router.png'));
+      Navigator.of(tester.element(find.text('سجل الجهاز'))).pop();
+      await tester.pumpAndSettle();
+      showDeviceDetails(tester.element(find.byType(DevicesPage)), laptop.id);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_details_history.png'));
+      Navigator.of(tester.element(find.text('سجل الجهاز'))).pop();
+      await tester.pumpAndSettle();
+      openDeviceForm(tester.element(find.byType(DevicesPage)), existing: router);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -700));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_form_router.png'));
       Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
       await tester.pumpAndSettle();
 

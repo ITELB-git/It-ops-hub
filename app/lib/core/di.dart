@@ -109,6 +109,7 @@ final clearanceRepo = Provider((ref) => Repository<ClearanceDoc>(ref.watch(store
 final movementsRepo = Provider(
   (ref) => Repository<CustodyMovement>(ref.watch(storeProvider), 'custody_movements', CustodyMovement.fromJson),
 );
+final assetEventsRepo = Provider((ref) => Repository<AssetEvent>(ref.watch(storeProvider), 'asset_events', AssetEvent.fromJson));
 final vendorsRepo = Provider((ref) => Repository<Vendor>(ref.watch(storeProvider), 'vendors', Vendor.fromJson));
 final requestsRepo = Provider((ref) => Repository<ItRequest>(ref.watch(storeProvider), 'it_requests', ItRequest.fromJson));
 final purchasesRepo = Provider((ref) => Repository<Purchase>(ref.watch(storeProvider), 'purchases', Purchase.fromJson));
@@ -120,6 +121,7 @@ final employeesProvider = StreamProvider((ref) => ref.watch(employeesRepo).watch
 final simsProvider = StreamProvider((ref) => ref.watch(simsRepo).watch());
 final ticketsProvider = StreamProvider((ref) => ref.watch(ticketsRepo).watch());
 final licensesProvider = StreamProvider((ref) => ref.watch(licensesRepo).watch());
+final assetEventsProvider = StreamProvider((ref) => ref.watch(assetEventsRepo).watch());
 final vendorsProvider = StreamProvider((ref) => ref.watch(vendorsRepo).watch());
 final requestsProvider = StreamProvider((ref) => ref.watch(requestsRepo).watch());
 final purchasesProvider = StreamProvider((ref) => ref.watch(purchasesRepo).watch());

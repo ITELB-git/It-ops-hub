@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,6 +11,7 @@ import '../../core/widgets/common.dart';
 import '../../core/org/org_data.dart';
 import '../employees/domain.dart';
 import 'application.dart';
+import 'device_details.dart';
 import 'domain.dart';
 
 class DevicesPage extends ConsumerStatefulWidget {
@@ -24,6 +24,8 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
   String _q = '';
   String _type = 'ALL';
   String _status = 'ALL';
+  String _site = 'ALL';
+  String _scope = 'ALL';
   bool? _table; // null: table on wide screens, cards on phones
   int _sortCol = 0;
   bool _asc = true;
@@ -33,16 +35,44 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
     final branch = ref.watch(branchFilterProvider);
     final user = ref.watch(sessionProvider);
     final all = ref.watch(devicesProvider).value ?? const <Device>[];
-    final inScope = all.where((d) => inBranch(branch, d.branch)).toList();
+    final table = _table ?? isWide(context);
+    final inBranchScope = all.where((d) => inBranch(branch, d.branch)).toList();
+    final sites = [
+      for (final c in Branches.codes)
+        if (inBranchScope.any((d) => d.branch == c)) c,
+      for (final c in {...inBranchScope.map((d) => d.branch)})
+        if (!Branches.codes.contains(c)) c,
+    ];
+    if (_site != 'ALL' && !sites.contains(_site)) _site = 'ALL';
+    final inScope = inBranchScope.where((d) => _site == 'ALL' || d.branch == _site).toList();
     final list =
         inScope
             .where(
               (d) =>
-                  (_type == 'ALL' || d.type.db == _type) && (_status == 'ALL' || d.status.db == _status) && (_q.isEmpty || d.matches(_q)),
+                  (_type == 'ALL' || d.type.db == _type) &&
+                  (_status == 'ALL' || d.status.db == _status) &&
+                  (_scope == 'ALL' || d.scope.db == _scope) &&
+                  (_q.isEmpty || d.matches(_q)),
             )
             .toList()
           ..sort((a, b) => (a.code ?? a.model).compareTo(b.code ?? b.model));
-    final table = _table ?? isWide(context);
+    final groups = <String, List<Device>>{
+      for (final s in sites)
+        if (list.any((d) => d.branch == s)) s: list.where((d) => d.branch == s).toList(),
+    };
+    Widget body(List<Device> l) => table
+        ? _DevicesTable(
+            l,
+            sortCol: _sortCol,
+            asc: _asc,
+            onSort: (i, asc) => setState(() {
+              _sortCol = i;
+              _asc = asc;
+            }),
+          )
+        : Column(
+            children: [for (final d in l) Padding(padding: const EdgeInsets.only(bottom: 10), child: _DeviceCard(d))],
+          );
 
     int n(bool Function(Device) f) => inScope.where(f).length;
     final kpis = [
@@ -81,7 +111,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
       children: [
         PageHeader(
           title: 'الأجهزة والشبكات',
-          subtitle: 'السيرفرات والراوترات والحواسيب والهواتف والطابعات مع خزنة كلمات المرور المشفرة',
+          subtitle: 'كل جهاز: موقعه، عند أي موظف، حالته ومنذ متى، مواصفاته وإعداداته وسجل نقله وترقيته',
           actions: [
             SegmentedButton<bool>(
               showSelectedIcon: false,
@@ -106,6 +136,28 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
             );
           },
         ),
+        if (sites.length > 1) ...[
+          const SizedBox(height: 16),
+          const Text(
+            'حسب الموقع',
+            style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _SiteChip(label: 'كل المواقع', devices: inBranchScope, selected: _site == 'ALL', onTap: () => setState(() => _site = 'ALL')),
+              for (final s in sites)
+                _SiteChip(
+                  label: Branches.label(s),
+                  devices: inBranchScope.where((d) => d.branch == s).toList(),
+                  selected: _site == s,
+                  onTap: () => setState(() => _site = _site == s ? 'ALL' : s),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         Wrap(
           spacing: 12,
@@ -123,24 +175,94 @@ class _DevicesPageState extends ConsumerState<DevicesPage> {
               items: {'ALL': 'كل الحالات', for (final st in AssetStatus.values) st.db: st.label},
               onChanged: (v) => setState(() => _status = v),
             ),
+            Select<String>(
+              value: _scope,
+              width: 200,
+              items: {'ALL': 'شخصية ومشتركة', for (final s in DeviceScope.values) s.db: s.label},
+              onChanged: (v) => setState(() => _scope = v),
+            ),
           ],
         ),
         const SizedBox(height: 16),
         if (list.isEmpty)
           const EmptyState('لا توجد أجهزة مطابقة')
-        else if (table)
-          _DevicesTable(
-            list,
-            sortCol: _sortCol,
-            asc: _asc,
-            onSort: (i, asc) => setState(() {
-              _sortCol = i;
-              _asc = asc;
-            }),
-          )
+        else if (groups.length <= 1)
+          body(list)
         else
-          for (final d in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: _DeviceCard(d)),
+          for (final g in groups.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.location_on_rounded, color: AppColors.amber, size: 20),
+                  const SizedBox(width: 6),
+                  Text(
+                    Branches.label(g.key),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.navy),
+                  ),
+                  const SizedBox(width: 8),
+                  Pill('${g.value.length} جهاز', color: AppColors.muted),
+                ],
+              ),
+            ),
+            body(g.value),
+            const SizedBox(height: 16),
+          ],
       ],
+    );
+  }
+}
+
+/// A site with how many devices it has, in custody, shared and in stock.
+class _SiteChip extends StatelessWidget {
+  const _SiteChip({required this.label, required this.devices, required this.selected, required this.onTap});
+  final String label;
+  final List<Device> devices;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    int n(bool Function(Device) f) => devices.where(f).length;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        width: 210,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.sky.withValues(alpha: 0.08) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? AppColors.sky : AppColors.border, width: selected ? 1.6 : 1),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.location_on_outlined, size: 17, color: AppColors.amber),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  '${devices.length}',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.navy),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${n((d) => d.assignedEmployeeId != null)} بعهدة • ${n((d) => d.shared)} مشترك • ${n((d) => d.inWarehouse)} بالمخزن',
+              style: const TextStyle(fontSize: 11, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -176,7 +298,9 @@ class _DevicesTable extends ConsumerWidget {
     final canEdit = user?.can(Permission.editAssets) ?? false;
     final canDelete = user?.can(Permission.deleteRecords) ?? false;
     final emps = {for (final e in ref.watch(employeesProvider).value ?? const <Employee>[]) e.id: e.name};
+    final events = ref.watch(assetEventsProvider).value ?? const <AssetEvent>[];
     String holder(Device d) => d.assignedEmployeeId == null ? '' : (emps[d.assignedEmployeeId] ?? '-');
+    final since = {for (final d in list) d.id: deviceSince(d, events)};
     final keys = <Comparable<Object> Function(Device)>[
       (d) => d.code ?? '',
       (d) => '${d.brand} ${d.model}',
@@ -185,6 +309,7 @@ class _DevicesTable extends ConsumerWidget {
       (d) => Branches.label(d.branch),
       (d) => d.status.label,
       (d) => holder(d),
+      (d) => since[d.id] ?? DateTime(1970),
     ];
     final rows = [...list]
       ..sort((a, b) => asc ? keys[sortCol](a).compareTo(keys[sortCol](b)) : keys[sortCol](b).compareTo(keys[sortCol](a)));
@@ -212,7 +337,8 @@ class _DevicesTable extends ConsumerWidget {
                 col('السيريال'),
                 col('الفرع / الموقع'),
                 col('الحالة'),
-                col('العهدة'),
+                col('العهدة / الاستخدام'),
+                col('منذ'),
                 const DataColumn(label: Text('إجراءات')),
               ],
               rows: [
@@ -227,6 +353,7 @@ class _DevicesTable extends ConsumerWidget {
                         ),
                       ),
                       DataCell(
+                        onTap: () => showDeviceDetails(context, d.id),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -264,7 +391,10 @@ class _DevicesTable extends ConsumerWidget {
                       DataCell(Pill(d.status.label, color: assetStatusColor(d.status))),
                       DataCell(
                         holder(d).isEmpty
-                            ? const Text('-', style: TextStyle(color: AppColors.muted))
+                            ? Text(
+                                d.shared ? 'مشترك لجميع الموظفين' : (d.inWarehouse ? 'بالمخزن' : '-'),
+                                style: TextStyle(color: d.shared ? AppColors.cyan : AppColors.muted, fontWeight: FontWeight.w700),
+                              )
                             : InkWell(
                                 onTap: () => context.go('/employees/${d.assignedEmployeeId}'),
                                 child: Text(
@@ -274,13 +404,16 @@ class _DevicesTable extends ConsumerWidget {
                               ),
                       ),
                       DataCell(
+                        Text(since[d.id] == null ? '-' : sinceLabel(since[d.id]).split(' (').first, style: const TextStyle(fontSize: 12)),
+                      ),
+                      DataCell(
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'كلمة المرور',
-                              icon: const Icon(Icons.key_rounded, size: 19),
-                              onPressed: () => _reveal(context, ref, d),
+                              tooltip: 'التفاصيل والإعدادات وبيانات الدخول',
+                              icon: const Icon(Icons.info_outline_rounded, size: 19),
+                              onPressed: () => showDeviceDetails(context, d.id),
                             ),
                             if (canEdit)
                               IconButton(
@@ -310,30 +443,6 @@ class _DevicesTable extends ConsumerWidget {
       ),
     );
   }
-
-  Future<void> _reveal(BuildContext context, WidgetRef ref, Device d) async {
-    final v = await runAction(context, () => ref.read(deviceActionsProvider).reveal(d));
-    if (!context.mounted || v == null) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('كلمة مرور ${d.model}'),
-        content: SelectableText(
-          v,
-          textDirection: TextDirection.ltr,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.rose),
-        ),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.copy, size: 18),
-            label: const Text('نسخ'),
-            onPressed: () => Clipboard.setData(ClipboardData(text: v)),
-          ),
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
-        ],
-      ),
-    );
-  }
 }
 
 class _DeviceCard extends ConsumerStatefulWidget {
@@ -344,30 +453,13 @@ class _DeviceCard extends ConsumerStatefulWidget {
 }
 
 class _DeviceCardState extends ConsumerState<_DeviceCard> {
-  String? _revealed;
-
   IconData get _icon => deviceIcon(widget.d.type);
-
-  Future<void> _toggleReveal() async {
-    if (_revealed != null) return setState(() => _revealed = null);
-    final v = await runAction(context, () => ref.read(deviceActionsProvider).reveal(widget.d));
-    if (!mounted) return;
-    if (v == null) {
-      if (ref.read(sessionProvider)?.can(Permission.revealSecrets) ?? false) {
-        showToast(context, 'لا توجد كلمة مرور محفوظة لهذا الجهاز');
-      }
-      return;
-    }
-    setState(() => _revealed = v);
-    showToast(context, '🔓 تم فك التشفير وتسجيل العملية في سجل التدقيق');
-  }
 
   @override
   Widget build(BuildContext context) {
     final d = widget.d;
-    final user = ref.watch(sessionProvider);
-    final canReveal = user?.can(Permission.revealSecrets) ?? false;
     final net = d.type == DeviceType.network;
+    final since = deviceSince(d, ref.watch(assetEventsProvider).value ?? const <AssetEvent>[]);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -425,6 +517,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
                 Pill(d.categoryLabel, color: net ? AppColors.sky : AppColors.navy),
                 Pill(Branches.label(d.branch), color: AppColors.amber, icon: Icons.location_on_outlined),
                 if (d.location.isNotEmpty) Pill(d.location, color: AppColors.muted),
+                if (d.shared) const Pill('مشترك لجميع الموظفين', color: AppColors.cyan, icon: Icons.groups_2_outlined),
                 Pill(
                   d.assignedEmployeeId != null
                       ? 'بعهدة: ${ref.watch(employeesProvider).value?.where((e) => e.id == d.assignedEmployeeId).firstOrNull?.name ?? '-'}'
@@ -441,7 +534,7 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (net) ...[
-                  _kv('لوحة التحكم', d.adminUrl ?? '-', ltr: true),
+                  _kv('صفحة الإعدادات', d.adminUrl ?? '-', ltr: true),
                   _kv('SSID', d.ssid ?? '-', ltr: true),
                 ] else ...[
                   if (d.hwSummary.isNotEmpty) _kv('المواصفات', d.hwSummary),
@@ -449,40 +542,16 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
                   _kv('الحالة', d.conditionLabel),
                   if ((d.specs ?? '').isNotEmpty) _kv('ملاحظات', d.specs!),
                 ],
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(net ? 'باسويرد الإدارة: ' : 'باسويرد الدخول: ', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: _revealed != null ? const Color(0xFFFFF1F2) : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        _revealed ?? '* * * * * * * *',
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(fontWeight: FontWeight.w800, color: _revealed != null ? AppColors.rose : AppColors.muted),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    if (_revealed != null)
-                      IconButton(
-                        tooltip: 'نسخ',
-                        icon: const Icon(Icons.copy, size: 18),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: _revealed!));
-                          showToast(context, 'تم النسخ');
-                        },
-                      ),
-                    TextButton.icon(
-                      onPressed: _toggleReveal,
-                      icon: Icon(canReveal ? (_revealed != null ? Icons.visibility_off : Icons.visibility) : Icons.lock, size: 18),
-                      label: Text(canReveal ? (_revealed != null ? 'إخفاء' : 'كشف') : 'محظور'),
-                    ),
-                  ],
-                ),
+                _kv('منذ', sinceLabel(since)),
               ],
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => showDeviceDetails(context, d.id),
+                icon: const Icon(Icons.info_outline_rounded, size: 18),
+                label: const Text('التفاصيل والإعدادات والسجل'),
+              ),
             ),
           ],
         ),
@@ -556,8 +625,10 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
   late final _os = TextEditingController(text: widget.existing?.osType);
   late final _ssid = TextEditingController(text: widget.existing?.ssid);
   late final _url = TextEditingController(text: widget.existing?.adminUrl);
-  final _secret = TextEditingController();
-  bool _obscure = true;
+  final _creds = <String, TextEditingController>{};
+  final _show = <String>{};
+  late DeviceScope _scope =
+      widget.existing?.scope ?? (DeviceType.ofCategory(_category).usuallyShared ? DeviceScope.shared : DeviceScope.employee);
   late final Map<String, String> _hw = {...?widget.existing?.hw};
   late final _gpuModel = TextEditingController(text: widget.existing?.hw['gpu_model']);
   late String _condition = widget.existing?.condition ?? 'new';
@@ -584,7 +655,8 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final e = widget.existing;
-    if (_holder != _Holder.stock && _employee == null) {
+    final shared = _scope == DeviceScope.shared;
+    if (!shared && _holder != _Holder.stock && _employee == null) {
       showToast(context, 'اختر الموظف المستلم', error: true);
       return;
     }
@@ -605,8 +677,13 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
       osType: _os.text.trim(),
       ssid: _ssid.text.trim(),
       adminUrl: _url.text.trim(),
-      assignedEmployeeId: _holder == _Holder.stock ? null : _employee,
-      status: _holder == _Holder.stock && _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
+      assignedEmployeeId: shared || _holder == _Holder.stock ? null : _employee,
+      status: shared
+          ? (_status == AssetStatus.assigned || _status == AssetStatus.inStock ? AssetStatus.deployed : _status)
+          : (_holder == _Holder.stock && _status == AssetStatus.assigned ? AssetStatus.inStock : _status),
+      scope: _scope,
+      registeredBy: e?.registeredBy,
+      createdAt: e?.createdAt,
       notes: e?.notes ?? '',
       hw: DeviceType.ofCategory(_category) == DeviceType.computer
           ? {
@@ -617,7 +694,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
       condition: _condition,
     );
     final ok = await runAction(context, () async {
-      await ref.read(deviceActionsProvider).save(d, secret: _secret.text);
+      await ref.read(deviceActionsProvider).save(d, credentials: {for (final c in _creds.entries) c.key: c.value.text});
       return true;
     }, success: 'تم حفظ الجهاز وتشفير بيانات الدخول');
     if (ok == true && mounted) Navigator.pop(context);
@@ -641,7 +718,33 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
               ...OrgData.options('asset_category'),
               if (!OrgData.options('asset_category').containsKey(_category)) _category: _category,
             },
-            onChanged: (v) => setState(() => _category = v),
+            onChanged: (v) => setState(() {
+              _category = v;
+              if (widget.existing == null) {
+                _scope = DeviceType.ofCategory(v).usuallyShared ? DeviceScope.shared : DeviceScope.employee;
+              }
+            }),
+          ),
+          gap,
+          const Text(
+            'الجهاز مخصص',
+            style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+          ),
+          const SizedBox(height: 6),
+          SegmentedButton<DeviceScope>(
+            segments: const [
+              ButtonSegment(value: DeviceScope.employee, label: Text('لموظف'), icon: Icon(Icons.person_outline)),
+              ButtonSegment(value: DeviceScope.shared, label: Text('لجميع الموظفين'), icon: Icon(Icons.groups_2_outlined)),
+            ],
+            selected: {_scope},
+            onSelectionChanged: (x) => setState(() => _scope = x.first),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _scope == DeviceScope.shared
+                ? 'جهاز مشترك (راوتر، نقطة وصول، طابعة...): لا يكون بعهدة موظف، ويُحدد موقعه ومكانه.'
+                : 'جهاز شخصي: يكون بعهدة موظف أو بالمخزن.',
+            style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
           ),
           gap,
           TextFormField(
@@ -704,7 +807,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             gap,
           ],
           Select<String>(
-            label: 'الفرع',
+            label: 'الموقع (الفرع)',
             width: null,
             value: _branch,
             items: {for (final c in Branches.codes) c: Branches.label(c)},
@@ -713,7 +816,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
           gap,
           TextFormField(
             controller: _location,
-            decoration: const InputDecoration(labelText: 'الموقع (مكتب / غرفة السيرفرات...)'),
+            decoration: const InputDecoration(labelText: 'المكان داخل الموقع (مكتب / غرفة السيرفرات / الطابق...)'),
           ),
           gap,
           Select<String>(
@@ -724,98 +827,134 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             onChanged: (v) => setState(() => _condition = v),
           ),
           gap,
-          const Text(
-            'مكان الجهاز الآن',
-            style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
-          ),
-          const SizedBox(height: 6),
-          SegmentedButton<_Holder>(
-            segments: [
-              const ButtonSegment(value: _Holder.stock, label: Text('بالمخزن'), icon: Icon(Icons.inventory_2_outlined)),
-              const ButtonSegment(value: _Holder.employee, label: Text('بعهدة موظف'), icon: Icon(Icons.person_outline)),
-              if (widget.existing?.assignedEmployeeId != null)
-                const ButtonSegment(value: _Holder.transfer, label: Text('تحويل لموظف آخر'), icon: Icon(Icons.swap_horiz)),
-            ],
-            selected: {_holder},
-            onSelectionChanged: (x) => setState(() {
-              _holder = x.first;
-              if (_holder == _Holder.stock) {
-                _employee = null;
-              } else if (_holder == _Holder.employee) {
-                _employee = widget.existing?.assignedEmployeeId ?? _employee;
-              } else {
-                _employee = null;
-              }
-            }),
-          ),
-          gap,
-          if (_holder == _Holder.transfer && widget.existing?.assignedEmployeeId != null) ...[
-            Text(
-              'من: ${employees.where((x) => x.id == widget.existing!.assignedEmployeeId).firstOrNull?.name ?? '-'}',
-              style: const TextStyle(color: AppColors.muted),
-            ),
-            const SizedBox(height: 6),
-          ],
-          if (_holder != _Holder.stock) ...[
-            Select<String?>(
-              label: _holder == _Holder.transfer ? 'إلى الموظف' : 'الموظف المستلم',
-              width: null,
-              value: _employee,
-              items: {
-                null: '— اختر الموظف —',
-                for (final e in employees)
-                  if (_holder != _Holder.transfer || e.id != widget.existing?.assignedEmployeeId) e.id: e.name,
-              },
-              onChanged: (v) => setState(() => _employee = v),
-            ),
-            gap,
-          ] else ...[
+          if (_scope == DeviceScope.shared) ...[
             Select<AssetStatus>(
               label: 'الوضع التشغيلي',
               width: null,
-              value: _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
+              value: _status == AssetStatus.assigned || _status == AssetStatus.inStock ? AssetStatus.deployed : _status,
               items: {
                 for (final s in AssetStatus.values)
-                  if (s != AssetStatus.assigned) s: s.label,
+                  if (s != AssetStatus.assigned && s != AssetStatus.inStock) s: s.label,
               },
               onChanged: (v) => setState(() => _status = v),
             ),
             gap,
+          ] else ...[
+            const Text(
+              'مكان الجهاز الآن',
+              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+            ),
+            const SizedBox(height: 6),
+            SegmentedButton<_Holder>(
+              segments: [
+                const ButtonSegment(value: _Holder.stock, label: Text('بالمخزن'), icon: Icon(Icons.inventory_2_outlined)),
+                const ButtonSegment(value: _Holder.employee, label: Text('بعهدة موظف'), icon: Icon(Icons.person_outline)),
+                if (widget.existing?.assignedEmployeeId != null)
+                  const ButtonSegment(value: _Holder.transfer, label: Text('تحويل لموظف آخر'), icon: Icon(Icons.swap_horiz)),
+              ],
+              selected: {_holder},
+              onSelectionChanged: (x) => setState(() {
+                _holder = x.first;
+                if (_holder == _Holder.stock) {
+                  _employee = null;
+                } else if (_holder == _Holder.employee) {
+                  _employee = widget.existing?.assignedEmployeeId ?? _employee;
+                } else {
+                  _employee = null;
+                }
+              }),
+            ),
+            gap,
+            if (_holder == _Holder.transfer && widget.existing?.assignedEmployeeId != null) ...[
+              Text(
+                'من: ${employees.where((x) => x.id == widget.existing!.assignedEmployeeId).firstOrNull?.name ?? '-'}',
+                style: const TextStyle(color: AppColors.muted),
+              ),
+              const SizedBox(height: 6),
+            ],
+            if (_holder != _Holder.stock) ...[
+              Select<String?>(
+                label: _holder == _Holder.transfer ? 'إلى الموظف' : 'الموظف المستلم',
+                width: null,
+                value: _employee,
+                items: {
+                  null: '— اختر الموظف —',
+                  for (final e in employees)
+                    if (_holder != _Holder.transfer || e.id != widget.existing?.assignedEmployeeId) e.id: e.name,
+                },
+                onChanged: (v) => setState(() => _employee = v),
+              ),
+              gap,
+            ] else ...[
+              Select<AssetStatus>(
+                label: 'الوضع التشغيلي',
+                width: null,
+                value: _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
+                items: {
+                  for (final s in AssetStatus.values)
+                    if (s != AssetStatus.assigned) s: s.label,
+                },
+                onChanged: (v) => setState(() => _status = v),
+              ),
+              gap,
+            ],
           ],
+          const Text(
+            'الإعدادات وبيانات الدخول',
+            style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+          ),
+          const SizedBox(height: 8),
           if (net) ...[
             TextFormField(
               controller: _ssid,
-              decoration: const InputDecoration(labelText: 'اسم الشبكة SSID'),
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'اسم الواي فاي (SSID) الذي أُنشئ'),
             ),
             gap,
+          ],
+          if (DeviceType.ofCategory(_category) != DeviceType.computer && DeviceType.ofCategory(_category) != DeviceType.mobile) ...[
             TextFormField(
               controller: _url,
-              decoration: const InputDecoration(labelText: 'رابط لوحة التحكم'),
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'عنوان الدخول لصفحة الإعدادات', hintText: 'http://192.168.1.1'),
             ),
+            gap,
           ] else ...[
             TextFormField(
               controller: _os,
               decoration: const InputDecoration(labelText: 'نظام التشغيل'),
             ),
             gap,
-            TextFormField(
-              controller: _specs,
-              decoration: const InputDecoration(labelText: 'ملاحظات أو مواصفات إضافية'),
-            ),
           ],
+          for (final (kind, label) in DeviceType.ofCategory(_category).credentials) ...[
+            TextFormField(
+              controller: _creds.putIfAbsent(kind, TextEditingController.new),
+              obscureText: kind.endsWith('password') && !_show.contains(kind),
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: widget.existing == null ? label : '$label (اتركه فارغاً للإبقاء على المحفوظ)',
+                suffixIcon: kind.endsWith('password')
+                    ? IconButton(
+                        icon: Icon(_show.contains(kind) ? Icons.visibility_off : Icons.visibility),
+                        onPressed: () => setState(() => _show.contains(kind) ? _show.remove(kind) : _show.add(kind)),
+                      )
+                    : null,
+              ),
+            ),
+            gap,
+          ],
+          const Text(
+            'تُحفظ مشفّرة (AES-256)، ولا تظهر إلا لمدير تقنية المعلومات ولمن سجّل الجهاز.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+          ),
           gap,
           TextFormField(
-            controller: _secret,
-            obscureText: _obscure,
-            decoration: InputDecoration(
-              labelText: widget.existing == null
-                  ? (net ? 'باسويرد لوحة الإدارة' : 'باسويرد الدخول')
-                  : 'باسويرد جديد (اتركه فارغاً للإبقاء على الحالي)',
-              helperText: 'يُحفظ مشفراً (AES-256) ولا يظهر إلا لمدير تقنية المعلومات',
-              suffixIcon: IconButton(
-                icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                onPressed: () => setState(() => _obscure = !_obscure),
-              ),
+            controller: _specs,
+            minLines: 1,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'مواصفات وإعدادات إضافية',
+              hintText: 'مثال: IP ثابت 192.168.1.10، المنفذ 8080، القناة 6، VLAN 20',
             ),
           ),
           const SizedBox(height: 20),

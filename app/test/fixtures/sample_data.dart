@@ -337,3 +337,58 @@ void addSampleProcurement(LocalStore store) {
     },
   });
 }
+
+/// Shared network gear, who registered each device and a short history
+/// (moves, handovers, transfers, upgrades) for the device screens.
+void addSampleDeviceHistory(LocalStore store, {String? registeredBy}) {
+  final now = DateTime.now().toUtc();
+  String ago(int d) => now.subtract(Duration(days: d)).toIso8601String();
+  final assets = store.all('assets')..sort((a, b) => '${a['asset_tag']}'.compareTo('${b['asset_tag']}'));
+  final emps = store.all('employees')..sort((a, b) => '${a['emp_code']}'.compareTo('${b['emp_code']}'));
+  final events = <Map<String, dynamic>>[];
+  var n = 0;
+  void ev(Map<String, dynamic> a, String type, String summary, int daysAgo, {String? employee, Map<String, dynamic>? details}) =>
+      events.add({
+        'id': 'ev-${n++}',
+        'asset_id': a['id'],
+        'event_type': type,
+        'summary': summary,
+        'details': details ?? const {},
+        'site_id': a['site_id'],
+        'employee_id': employee,
+        'by_it_id': registeredBy,
+        'occurred_at': ago(daysAgo),
+      });
+  for (final (i, a) in assets.indexed) {
+    final cat = '${a['category']}';
+    final shared = const {'router', 'mifi', 'switch', 'access_point', 'firewall', 'server', 'storage', 'ups', 'printer'}.contains(cat);
+    store.put('assets', {
+      ...a,
+      'usage_scope': shared ? 'shared' : 'employee',
+      if (shared) 'assigned_employee_id': null,
+      if (shared && a['status'] == 'assigned') 'status': 'deployed',
+      'created_by_it_id': registeredBy,
+      'created_at': ago(400 - i * 20),
+    });
+    ev(a, 'registered', 'سُجّل الجهاز (${shared ? 'مشترك لجميع الموظفين' : 'لموظف'})', 400 - i * 20);
+    if (cat == 'laptop' && emps.length > 1) {
+      ev(a, 'handover', 'سُلّم إلى ${emps[0]['full_name_ar']}', 300 - i * 10, employee: emps[0]['id'] as String?);
+      ev(
+        a,
+        'upgraded',
+        'ترقية — الرام من \u20668GB\u2069 إلى \u206616GB\u2069، التخزين من \u2066256GB SSD\u2069 إلى \u2066512GB SSD\u2069',
+        120,
+        details: {
+          'before': {'ram': '8GB', 'storage': '256GB SSD'},
+          'after': {'ram': '16GB', 'storage': '512GB SSD'},
+        },
+      );
+      if (a['assigned_employee_id'] != null && a['assigned_employee_id'] != emps[0]['id']) {
+        final to = emps.firstWhere((e) => e['id'] == a['assigned_employee_id'], orElse: () => emps[1]);
+        ev(a, 'transferred', 'حُوّل من ${emps[0]['full_name_ar']} إلى ${to['full_name_ar']}', 45, employee: to['id'] as String?);
+      }
+    }
+    if (shared) ev(a, 'credentials', 'حُفظت مشفّرة: اسم المستخدم لصفحة الإعدادات، كلمة مرور صفحة الإعدادات', 399 - i * 20);
+  }
+  store.putMany('asset_events', events);
+}

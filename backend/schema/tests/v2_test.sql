@@ -266,5 +266,34 @@ insert into vendor_inquiries (id, vendor_id, request_id, site_id, message_text)
 update vendor_inquiries set status='invoiced', payment_request_sent_at=now(), payment_request_to='accounts@example.com'
   where id='cc000000-0000-0000-0000-000000000026' returning payment_request_number like 'PR-%' as numbered;
 select next_payment_request_number() like 'PR-%' as rpc_numbered;
+\echo '== 27 shared devices, history and who may reveal their credentials'
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+insert into assets (id, asset_tag, category, site_id, usage_scope, status, specs_json)
+  values ('ab000000-0000-0000-0000-000000000027','R-1','router','a0000000-0000-0000-0000-00000000000a','shared','deployed',
+          '{"ssid":"Office-WiFi","admin_url":"http://192.168.1.1"}')
+  returning usage_scope, created_by_it_id is not null as stamped;
+\echo '   shared device in an employee custody (expect ERROR)'
+update assets set assigned_employee_id='e0000000-0000-0000-0000-000000000001', status='assigned' where id='ab000000-0000-0000-0000-000000000027';
+\echo '   client cannot change who registered it'
+update assets set created_by_it_id=null where id='ab000000-0000-0000-0000-000000000027' returning created_by_it_id is not null as kept;
+insert into asset_events (id, asset_id, event_type, summary, details)
+  values ('ae000000-0000-0000-0000-000000000027','ab000000-0000-0000-0000-000000000027','upgraded','ترقية',
+          '{"before":{"ram":"8GB"},"after":{"ram":"16GB"}}') returning by_it_id is not null as stamped;
+update asset_events set summary='edited' where id='ae000000-0000-0000-0000-000000000027' returning summary;
+reset role;
+insert into vault_secrets (target_type,target_id,label,ciphertext,nonce,auth_tag,key_id)
+  values ('asset','ab000000-0000-0000-0000-000000000027','admin_password','\x00',decode(repeat('00',12),'hex'),decode(repeat('00',16),'hex'),'k1')
+  returning id as rid \gset
+set role authenticated;
+\echo '   registrant (specialist) may reveal: t'
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+select vault_authorize_reveal(:'rid');
+\echo '   help desk may not: f'
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+select vault_authorize_reveal(:'rid');
+\echo '   manager may: t'
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+select vault_authorize_reveal(:'rid');
 reset role;
 select set_config('request.jwt.claim.sub','',false);

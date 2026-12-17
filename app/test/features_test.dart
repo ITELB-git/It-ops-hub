@@ -14,6 +14,7 @@ import 'package:it_ops_hub/features/alerts/alerts.dart';
 import 'package:it_ops_hub/features/custody/application.dart';
 import 'package:it_ops_hub/features/devices/application.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
+import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/features/employees/domain.dart';
 import 'package:it_ops_hub/features/procurement/application.dart';
 import 'package:it_ops_hub/features/procurement/domain.dart';
@@ -549,6 +550,88 @@ void main() {
     final po = await a.savePurchase(a.draftFromRequests([c.read(requestsRepo).byId(r.id)!], branch: emp.branch));
     expect(po.vendorId, vendor.id);
     expect(c.read(requestsRepo).byId(r.id)!.status, RequestStatus.ordered);
+  });
+  test('shared devices: history of moves, transfers and upgrades; credentials for the manager and the registrant only', () async {
+    final store = SqliteLocalStore.memory();
+    loadSampleData(store);
+    final auth = LocalAuthService(store);
+    await auth.createUser(name: 'm', role: AppRole.itManager, pin: '1234');
+    await auth.createUser(name: 's1', role: AppRole.itSpecialist, pin: '1234');
+    await auth.createUser(name: 's2', role: AppRole.itSpecialist, pin: '1234');
+    await auth.createUser(name: 'h', role: AppRole.helpDesk, pin: '1234');
+    final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+    Future<void> as(String name) =>
+        c.read(sessionProvider.notifier).signIn(auth.users.firstWhere((u) => u['name'] == name)['id'] as String, '1234');
+    final a = c.read(deviceActionsProvider);
+    final sites = OrgSettings.branches.keys.toList();
+    final emps = c.read(employeesRepo).list();
+
+    await as('s1');
+    final router = Device(
+      id: newId(),
+      category: 'router',
+      model: 'Archer AX55',
+      branch: sites.first,
+      location: 'غرفة الشبكات',
+      ssid: 'Office-WiFi',
+      adminUrl: 'http://192.168.0.1',
+      scope: DeviceScope.shared,
+    );
+    expect(DeviceType.network.usuallyShared, isTrue);
+    await expectLater(a.save(router.copyWith(assignedEmployeeId: emps.first.id)), throwsA(isA<StateError>()));
+    await a.save(router, credentials: {'admin_username': 'admin', 'admin_password': 'x-123', 'wifi_password': 'w-456'});
+    final saved = c.read(devicesRepo).byId(router.id)!;
+    expect(saved.shared, isTrue);
+    expect(saved.registeredBy, c.read(sessionProvider)!.id);
+    expect(saved.toJson().toString(), isNot(contains('x-123'))); // never stored with the device
+    expect((await a.revealCredentials(saved))['wifi_password'], 'w-456');
+
+    // Another specialist and the help desk can't; the manager can.
+    await as('s2');
+    await expectLater(a.revealCredentials(saved), throwsA(isA<AccessDenied>()));
+    await as('h');
+    await expectLater(a.revealCredentials(saved), throwsA(isA<AccessDenied>()));
+    await as('m');
+    expect((await a.revealCredentials(saved))['admin_username'], 'admin');
+
+    // Moving it to another site is in its history, and "since" follows it.
+    if (sites.length > 1) {
+      await a.save(
+        Device(
+          id: saved.id,
+          category: saved.category,
+          model: saved.model,
+          branch: sites[1],
+          location: 'الاستقبال',
+          scope: DeviceScope.shared,
+          registeredBy: saved.registeredBy,
+          createdAt: saved.createdAt,
+        ),
+      );
+    }
+
+    // A laptop: handed over, upgraded, transferred.
+    final laptop = Device(id: newId(), category: 'laptop', model: 'Latitude', branch: sites.first, hw: const {'ram': '8GB'});
+    await a.save(laptop.copyWith(assignedEmployeeId: emps[0].id));
+    final l1 = c.read(devicesRepo).byId(laptop.id)!;
+    await a.save(
+      Device(
+        id: l1.id,
+        category: 'laptop',
+        model: 'Latitude',
+        branch: l1.branch,
+        hw: const {'ram': '16GB'},
+        assignedEmployeeId: emps[1].id,
+        registeredBy: l1.registeredBy,
+        createdAt: l1.createdAt,
+      ),
+    );
+    final ev = c.read(assetEventsRepo).list().where((e) => e.assetId == laptop.id).toList()..sort((x, y) => x.at.compareTo(y.at));
+    expect(ev.map((e) => e.type), [AssetEventType.registered, AssetEventType.transferred, AssetEventType.upgraded]);
+    expect(ev[2].summary, contains('الرام من \u20668GB\u2069 إلى \u206616GB\u2069'));
+    expect(deviceSince(c.read(devicesRepo).byId(laptop.id)!, ev), ev[1].at);
+    final rv = c.read(assetEventsRepo).list().where((e) => e.assetId == router.id).map((e) => e.type).toList();
+    expect(rv, containsAll([AssetEventType.registered, AssetEventType.credentials, if (sites.length > 1) AssetEventType.moved]));
   });
 }
 
