@@ -75,6 +75,7 @@ void main() {
         addSampleDeviceHistory(store, registeredBy: id('أخصائي شبكات تجريبي'));
         addSampleEmployeeFile(store, createdBy: id('أخصائي شبكات تجريبي'));
         addSampleStrategy(store);
+        addSampleSimDetails(store);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(

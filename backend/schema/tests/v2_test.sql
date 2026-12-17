@@ -353,3 +353,7 @@ insert into training_lessons (title) values ('x');
 select count(*) as strategies_seen from strategies;
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+\echo '== 30 SIM types: GPS line with its company, package and monthly cost'
+insert into sim_cards (provider, phone_number, sim_type, package_name, monthly_cost, currency, status)
+  select code, '0990000030', 'gps', 'تتبع 1GB', 1500, 'SDG', 'active' from lookups where list_code='sim_provider' limit 1
+  returning sim_type, package_name, monthly_cost;

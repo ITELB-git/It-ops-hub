@@ -22,6 +22,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
   String _q = '';
   String _prov = 'ALL';
   String _status = 'ALL';
+  String _type = 'ALL';
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +36,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
                   inBranch(branch, s.branch) &&
                   (_prov == 'ALL' || s.provider == _prov) &&
                   (_status == 'ALL' || s.status.db == _status) &&
+                  (_type == 'ALL' || s.type.db == _type) &&
                   (_q.isEmpty || s.matches(_q)),
             )
             .toList()
@@ -46,7 +48,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
       children: [
         PageHeader(
           title: 'الشرائح والاتصالات',
-          subtitle: 'شرائح الاتصال والبيانات: الأرقام والباقات والمالك والحالة',
+          subtitle: 'الشرائح: النوع (مكالمات / بيانات / GPS)، شركة الاتصالات، الباقة وتكلفتها، المالك والحالة',
           actions: [
             if (user?.can(Permission.editAssets) ?? false)
               FilledButton.icon(onPressed: () => _openForm(context), icon: const Icon(Icons.add), label: const Text('إضافة شريحة')),
@@ -96,6 +98,11 @@ class _SimsPageState extends ConsumerState<SimsPage> {
               items: {'ALL': 'جميع الحالات', for (final s in SimStatus.values) s.db: s.label},
               onChanged: (v) => setState(() => _status = v),
             ),
+            Select<String>(
+              value: _type,
+              items: {'ALL': 'كل الأنواع', for (final t in SimType.values) t.db: t.label},
+              onChanged: (v) => setState(() => _type = v),
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -105,6 +112,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
             padding: const EdgeInsets.only(bottom: 10),
             child: Card(
               child: ListTile(
+                onTap: (user?.can(Permission.editAssets) ?? false) ? () => _openForm(context, s) : null,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 leading: CircleAvatar(
                   backgroundColor: _providerColor(s.provider).withValues(alpha: 0.15),
@@ -114,17 +122,31 @@ class _SimsPageState extends ConsumerState<SimsPage> {
                   ),
                 ),
                 title: Text(
-                  s.number,
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.start,
+                  '\u2066${s.number}\u2069',
                   style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
                 ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${s.providerLabel} • ${s.package}', style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        Pill(s.type.label, color: simTypeColor(s.type), icon: simTypeIcon(s.type)),
+                        Pill(s.providerLabel, color: _providerColor(s.provider)),
+                        if (s.package.isNotEmpty) Pill('الباقة: ${s.package}', color: AppColors.violet),
+                        if (s.monthlyCost != null)
+                          Pill('\u2066${_money(s.monthlyCost!)} ${s.currency}\u2069 شهرياً', color: AppColors.amber),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     Text(
-                      'المالك: ${s.owner} • ${s.branch} • ICCID: ${s.iccid}',
+                      [
+                        if (s.owner.isNotEmpty) 'المالك: ${s.owner}',
+                        Branches.label(s.branch),
+                        if (s.iccid.isNotEmpty) 'ICCID: \u2066${s.iccid}\u2069',
+                      ].join(' • '),
                       style: const TextStyle(fontSize: 11, color: AppColors.muted),
                     ),
                   ],
@@ -148,8 +170,25 @@ class _SimsPageState extends ConsumerState<SimsPage> {
     );
   }
 
-  void _openForm(BuildContext context) => showAdaptiveForm(context, title: 'إضافة شريحة جديدة', builder: (_) => const _SimForm());
+  void _openForm(BuildContext context, [Sim? existing]) =>
+      showAdaptiveForm(context, title: existing == null ? 'إضافة شريحة جديدة' : 'تعديل الشريحة', builder: (_) => _SimForm(existing));
 }
+
+String _money(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+Color simTypeColor(SimType t) => switch (t) {
+  SimType.voice => AppColors.navy,
+  SimType.data => AppColors.sky,
+  SimType.gps => AppColors.rose,
+  SimType.hybrid => AppColors.emerald,
+};
+
+IconData simTypeIcon(SimType t) => switch (t) {
+  SimType.voice => Icons.phone_in_talk_outlined,
+  SimType.data => Icons.wifi,
+  SimType.gps => Icons.gps_fixed,
+  SimType.hybrid => Icons.sim_card_outlined,
+};
 
 Color _providerColor(String p) {
   const palette = [AppColors.emerald, AppColors.sky, AppColors.amber, AppColors.navy];
@@ -158,20 +197,24 @@ Color _providerColor(String p) {
 }
 
 class _SimForm extends ConsumerStatefulWidget {
-  const _SimForm();
+  const _SimForm(this.existing);
+  final Sim? existing;
   @override
   ConsumerState<_SimForm> createState() => _SimFormState();
 }
 
 class _SimFormState extends ConsumerState<_SimForm> {
   final _form = GlobalKey<FormState>();
-  String _provider = OrgSettings.simProviders.keys.first;
-  String _branch = Branches.first;
-  String? _employeeId;
-  final _number = TextEditingController();
-  final _iccid = TextEditingController();
-  final _pkg = TextEditingController();
-  final _owner = TextEditingController();
+  late String _provider = widget.existing?.provider ?? OrgSettings.simProviders.keys.first;
+  late String _branch = widget.existing?.branch ?? Branches.first;
+  late String? _employeeId = widget.existing?.employeeId;
+  late SimType _type = widget.existing?.type ?? SimType.voice;
+  late final _number = TextEditingController(text: widget.existing?.number);
+  late final _iccid = TextEditingController(text: widget.existing?.iccid);
+  late final _pkg = TextEditingController(text: widget.existing?.package);
+  late final _owner = TextEditingController(text: widget.existing?.owner);
+  late final _cost = TextEditingController(text: widget.existing?.monthlyCost == null ? '' : _money(widget.existing!.monthlyCost!));
+  late final _currency = TextEditingController(text: widget.existing?.currency);
 
   @override
   Widget build(BuildContext context) {
@@ -182,10 +225,26 @@ class _SimFormState extends ConsumerState<_SimForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const Text('نوع الشريحة', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final t in SimType.values)
+                ChoiceChip(
+                  avatar: Icon(simTypeIcon(t), size: 16),
+                  label: Text(t.label),
+                  selected: _type == t,
+                  onSelected: (_) => setState(() => _type = t),
+                ),
+            ],
+          ),
+          gap,
           Select<String>(
-            label: 'الشبكة',
+            label: 'شركة الاتصالات',
             width: null,
-            value: _provider,
+            value: OrgSettings.simProviders.containsKey(_provider) ? _provider : OrgSettings.simProviders.keys.first,
             items: OrgSettings.simProviders,
             onChanged: (v) => setState(() => _provider = v),
           ),
@@ -204,7 +263,34 @@ class _SimFormState extends ConsumerState<_SimForm> {
           gap,
           TextFormField(
             controller: _pkg,
-            decoration: const InputDecoration(labelText: 'الباقة'),
+            decoration: InputDecoration(
+              labelText: 'الباقة',
+              hintText: switch (_type) {
+                SimType.data => 'مثال: بيانات 50GB',
+                SimType.gps => 'مثال: باقة تتبع 1GB',
+                _ => 'مثال: 500 دقيقة + 5GB',
+              },
+            ),
+          ),
+          gap,
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _cost,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'تكلفة الباقة الشهرية'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 110,
+                child: TextFormField(
+                  controller: _currency,
+                  decoration: const InputDecoration(labelText: 'العملة'),
+                ),
+              ),
+            ],
           ),
           gap,
           Select<String?>(
@@ -239,7 +325,11 @@ class _SimFormState extends ConsumerState<_SimForm> {
             onPressed: () async {
               if (!_form.currentState!.validate()) return;
               final s = Sim(
-                id: newId(),
+                id: widget.existing?.id ?? newId(),
+                type: _type,
+                monthlyCost: double.tryParse(_cost.text.trim().replaceAll(',', '')),
+                currency: _currency.text.trim(),
+                status: widget.existing?.status ?? SimStatus.active,
                 provider: _provider,
                 number: _number.text.trim(),
                 iccid: _iccid.text.trim(),
@@ -251,7 +341,7 @@ class _SimFormState extends ConsumerState<_SimForm> {
               final ok = await runAction(context, () async {
                 await ref.read(simActionsProvider).save(s);
                 return true;
-              }, success: 'تمت إضافة الشريحة');
+              }, success: widget.existing == null ? 'تمت إضافة الشريحة' : 'تم حفظ الشريحة');
               if (ok == true && context.mounted) Navigator.pop(context);
             },
             child: const Padding(padding: EdgeInsets.all(10), child: Text('حفظ')),

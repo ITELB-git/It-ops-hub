@@ -515,3 +515,18 @@ void addSampleStrategy(LocalStore store) {
     }
   }
 }
+
+/// SIM types, packages and monthly prices for the sample SIMs.
+void addSampleSimDetails(LocalStore store) {
+  const details = [
+    ('voice', 'باقة موظفين 500 دقيقة', 3000),
+    ('data', 'بيانات 50GB', 4500),
+    ('gps', 'تتبع مركبات 1GB', 1200),
+    ('hybrid', '300 دقيقة + 10GB', 5000),
+  ];
+  final sims = store.all('sim_cards')..sort((a, b) => '${a['phone_number']}'.compareTo('${b['phone_number']}'));
+  for (final (i, s) in sims.indexed) {
+    final d = details[i % details.length];
+    store.put('sim_cards', {...s, 'sim_type': d.$1, 'package_name': d.$2, 'monthly_cost': d.$3, 'currency': 'SDG'});
+  }
+}
