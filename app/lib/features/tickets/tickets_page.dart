@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' as intl;
 
 import '../../core/config/org_settings.dart';
 import '../../core/di.dart';
+import '../../core/io/stored_files.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../devices/domain.dart';
@@ -316,7 +317,49 @@ class _TicketDetailsState extends ConsumerState<_TicketDetails> {
           ],
         ),
         const SizedBox(height: 12),
+        if (t.title.isNotEmpty && t.title != t.description)
+          Text(
+            t.title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy),
+          ),
         Text(t.description, style: const TextStyle(fontSize: 14)),
+        if (t.photoKey != null) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('الصورة المرفقة من الموظف'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => Dialog(
+                  child: Consumer(
+                    builder: (context, ref, _) => ref
+                        .watch(storedFileProvider(t.photoKey!))
+                        .when(
+                          data: (b) => b == null
+                              ? const Padding(padding: EdgeInsets.all(24), child: Text('الصورة غير متاحة الآن'))
+                              : InteractiveViewer(child: Image.memory(b)),
+                          loading: () => const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()),
+                          error: (e, _) => Padding(padding: const EdgeInsets.all(24), child: Text('$e')),
+                        ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (t.rating != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('تقييم الموظف: ', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              for (var i = 0; i < 5; i++)
+                Icon(i < t.rating! ? Icons.star_rounded : Icons.star_border_rounded, size: 18, color: AppColors.amber),
+              if (t.ratingComment.isNotEmpty) Expanded(child: Text('  ${t.ratingComment}', style: const TextStyle(fontSize: 12.5))),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         kv('الموظف', t.employeeName),
         kv('التصنيف', t.categoryLabel),

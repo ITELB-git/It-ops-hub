@@ -109,6 +109,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: flutter pub get
-      - run: flutter build web --release -t lib/staff/main_staff.dart ${{ env.DART_DEFINES }} --output build/staff_web
+      - run: flutter build web --release --no-web-resources-cdn -t lib/staff/main_staff.dart ${{ env.DART_DEFINES }} --output build/staff_web
       - uses: actions/upload-artifact@v4
         with: { name: staff-app-web, path: app/build/staff_web }

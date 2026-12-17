@@ -56,7 +56,17 @@ class Ticket implements Entity {
     this.resolvedAt,
     this.resolutionNotes = '',
     this.slaDueAt,
+    this.title = '',
+    this.photoKey,
+    this.rating,
+    this.ratingComment = '',
   });
+
+  // Filled by the employees app; read-only here (not written back).
+  final String title;
+  final String? photoKey;
+  final int? rating;
+  final String ratingComment;
 
   /// Set by the server from the SLA policy; computed locally until synced.
   final DateTime? slaDueAt;
@@ -111,6 +121,10 @@ class Ticket implements Entity {
     resolvedAt: dt(j, 'resolved_at'),
     resolutionNotes: s(j, 'resolution_notes'),
     slaDueAt: dt(j, 'sla_due_at'),
+    title: s(j, 'title'),
+    photoKey: sn(j, 'photo_object_key'),
+    rating: (j['rating_stars'] as num?)?.toInt(),
+    ratingComment: s(j, 'rating_comment'),
   );
 
   @override
