@@ -120,9 +120,17 @@ void addSampleProcurement(LocalStore store) {
       'vendor_type': 'hardware',
       'contact_name': 'م. سامي',
       'phone': '0100000001',
+      'whatsapp': '+249100000001',
       'sla_terms': 'توريد خلال 7 أيام، ضمان سنة',
     },
-    {'id': 'vd-2', 'name': 'مورد الملحقات التجريبي', 'vendor_type': 'hardware', 'phone': '0100000002', 'sla_terms': 'توريد فوري'},
+    {
+      'id': 'vd-2',
+      'name': 'مورد الملحقات التجريبي',
+      'vendor_type': 'hardware',
+      'phone': '0100000002',
+      'whatsapp': '+249100000002',
+      'sla_terms': 'توريد فوري',
+    },
     {'id': 'vd-3', 'name': 'مورد الطابعات التجريبي', 'vendor_type': 'maintenance', 'email': 'sales@example.com'},
   ]);
   Map<String, dynamic> req(
@@ -183,12 +191,52 @@ void addSampleProcurement(LocalStore store) {
     ),
     req(1, 'system_account', null, 'حساب مستخدم في Odoo — قسم المبيعات', 'submitted', system: 'odoo', hr: 'verified', how: 'action'),
     req(2, 'accessory', null, 'شاحن لابتوب بديل (الأصلي تالف)', 'submitted', channel: 'whatsapp', hr: 'missing'),
-    req(3, 'upgrade', null, 'ترقية الرام إلى 16GB', 'approved', how: 'purchase', vendor: 'vd-2'),
+    req(3, 'upgrade', null, 'ترقية الرام إلى 16GB', 'purchasing', how: 'purchase', vendor: 'vd-2'),
     req(4, 'new_device', 'laptop', 'لابتوب للمحاسبة — برنامج ثقيل', 'ordered', prio: 'high', po: 'po-2', how: 'purchase', vendor: 'vd-1'),
     req(5, 'email_account', null, 'بريد إلكتروني لموظف جديد', 'approved', how: 'action'),
     req(6, 'new_device', 'printer', 'طابعة للفرع', 'ready', po: 'po-3', how: 'purchase', vendor: 'vd-3'),
     req(7, 'phone', 'phone', 'استبدال هاتف العمل (الشاشة مكسورة)', 'fulfilled', how: 'action'),
     req(8, 'software', null, 'رخصة برنامج تصميم', 'rejected', prio: 'low', hr: 'rejected'),
+  ]);
+  // A WhatsApp conversation with a vendor about rq-3: replied, invoice received.
+  store.setMeta('cfg.accounts_email', 'accounts@example.com');
+  store.setMeta('file:purchases/inquiries/iq-1/invoice.jpg', base64Encode(File('test/fixtures/invoice_sample.jpg').readAsBytesSync()));
+  store.putMany('vendor_inquiries', [
+    {
+      'id': 'iq-1',
+      'request_id': 'rq-3',
+      'vendor_id': 'vd-2',
+      'site_id': emps.first['site_id'],
+      'message_text':
+          'السلام عليكم مورد الملحقات التجريبي،\nنود الاستفسار عن توفر: ترقية الرام إلى 16GB\nالكمية: 1\nيرجى الرد بالتوفر والسعر ومدة التوريد، وإرسال الفاتورة إن كان متوفراً.\nالمرجع: REQ-$y-00004',
+      'status': 'invoiced',
+      'channel': 'whatsapp_api',
+      'sent_at': ago(1),
+      'replies': [
+        {'at': now.subtract(const Duration(hours: 20)).toIso8601String(), 'text': 'متوفر، رام 16GB DDR4 بسعر 45، التسليم غداً'},
+        {
+          'at': now.subtract(const Duration(hours: 19)).toIso8601String(),
+          'text': '',
+          'media_key': 'purchases/inquiries/iq-1/invoice.jpg',
+          'mime': 'image/jpeg',
+        },
+      ],
+      'invoice_key': 'purchases/inquiries/iq-1/invoice.jpg',
+      'invoice_mime': 'image/jpeg',
+      'invoice_extracted_json': {
+        'vendor_name': 'مورد الملحقات التجريبي',
+        'invoice_number': 'INV-2291',
+        'invoice_date': day(0),
+        'currency': 'USD',
+        'lines': [
+          {'description': 'RAM 16GB DDR4 3200', 'quantity': 1, 'unit_price': 45, 'line_total': 45},
+        ],
+        'total': 45,
+      },
+      'quoted_amount': 45,
+      'currency': 'USD',
+      'created_at': ago(1),
+    },
   ]);
   store.setMeta('file:purchases/po-2/invoice.jpg', base64Encode(File('test/fixtures/invoice_sample.jpg').readAsBytesSync()));
   for (var i = 0; i <= 8; i++) {

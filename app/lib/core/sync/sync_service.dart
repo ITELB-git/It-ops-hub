@@ -33,6 +33,7 @@ class SyncService {
     'tickets',
     'purchases',
     'it_requests',
+    'vendor_inquiries',
     'licenses_contracts',
     'clearance_docs',
     'custody_movements',
@@ -185,6 +186,8 @@ class SyncService {
       OrgSettings.save(_store);
       _store.setMeta('cfg.allowed_email_domains', jsonEncode(org['allowed_email_domains'] ?? const []));
       _store.setMeta('cfg.request_signers', jsonEncode(org['request_signers'] ?? const []));
+      _store.setMeta('cfg.accounts_email', (org['accounts_email'] ?? '').toString());
+      _store.setMeta('cfg.whatsapp_number', (org['whatsapp_number'] ?? '').toString());
     }
   }
 

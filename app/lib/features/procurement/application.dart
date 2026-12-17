@@ -14,6 +14,8 @@ import '../devices/application.dart';
 import '../devices/domain.dart';
 import '../employees/domain.dart';
 import 'domain.dart';
+import 'inquiry.dart';
+import 'payment_request.dart';
 import 'vendor.dart';
 
 /// Use cases for employee requests and purchase orders. Every action checks
@@ -232,7 +234,7 @@ class ProcurementActions {
 
   Future<void> fulfil(ItRequest r, {Device? device, String notes = ''}) async {
     await _need('requests.write', 'تسليم طلبات الموظفين');
-    if (r.status != RequestStatus.approved && r.status != RequestStatus.ready && r.status != RequestStatus.ordered) {
+    if (!r.status.toBuy && r.status != RequestStatus.ready && r.status != RequestStatus.ordered) {
       throw StateError('لا يمكن تسليم طلب حالته: ${r.status.label}');
     }
     if (device != null) {
@@ -319,7 +321,7 @@ class ProcurementActions {
     final now = p.requestIds;
     for (final id in now) {
       final r = repo.byId(id);
-      if (r != null && r.status == RequestStatus.approved) repo.save(r.copyWith(status: RequestStatus.ordered, purchaseId: p.id));
+      if (r != null && r.status.toBuy) repo.save(r.copyWith(status: RequestStatus.ordered, purchaseId: p.id));
     }
     for (final id in (before?.requestIds ?? const <String>{}).difference(now)) {
       final r = repo.byId(id);
@@ -468,7 +470,7 @@ class ProcurementActions {
     final requests = ref.read(requestsRepo);
     for (final id in p.requestIds) {
       final r = requests.byId(id);
-      if (r != null && (r.status == RequestStatus.ordered || r.status == RequestStatus.approved)) {
+      if (r != null && (r.status == RequestStatus.ordered || r.status.toBuy)) {
         requests.save(r.copyWith(status: RequestStatus.ready, purchaseId: p.id));
       }
     }
@@ -478,6 +480,235 @@ class ProcurementActions {
           '${notes.trim().isEmpty ? '' : ' — $notes'}',
     );
     return created;
+  }
+
+  // -------------------------------------------------------------------------
+  // Talking to vendors over WhatsApp, and the payment request to accounting
+  // -------------------------------------------------------------------------
+
+  /// The suggested inquiry text (the person can edit it before sending).
+  String inquiryText(ItRequest r, Vendor v) => [
+    'السلام عليكم ${v.contactName.isNotEmpty ? v.contactName : v.name}،',
+    'نود الاستفسار عن توفر: ${r.title}${r.details.trim().isEmpty ? '' : ' (${r.details.trim()})'}',
+    'الكمية: ${r.quantity}',
+    'يرجى الرد بالتوفر والسعر ومدة التوريد، وإرسال الفاتورة إن كان متوفراً.',
+    'المرجع: ${r.code}',
+  ].join('\n');
+
+  /// Sends [text] to the vendor's WhatsApp. With the WhatsApp Business number
+  /// set up on the server the message goes out from it and the vendor's reply
+  /// comes back into the app by itself; otherwise WhatsApp opens on this
+  /// device with the message filled in and the person presses Send.
+  Future<VendorInquiry> sendInquiry(ItRequest r, Vendor v, String text) async {
+    await _need('procurement.write', 'مراسلة الموردين');
+    if (!r.status.toBuy) throw StateError('يُراسل المورد بعد الموافقة على الطلب (الطلب ${r.status.label})');
+    final wa = normalizePhone(v.whatsapp.isNotEmpty ? v.whatsapp : v.phone);
+    if (wa.isEmpty) throw StateError('لا يوجد رقم واتساب صحيح للمورد ${v.name}: أضفه من تبويب "الموردون"');
+    if (text.trim().isEmpty) throw StateError('اكتب نص الرسالة');
+    final repo = ref.read(inquiriesRepo);
+    var q = VendorInquiry(id: newId(), requestId: r.id, vendorId: v.id, branch: r.branch, message: text.trim(), createdAt: DateTime.now());
+    repo.save(q);
+    if (r.vendorId != v.id) ref.read(requestsRepo).save(r.copyWith(vendorId: v.id, fulfilment: Fulfilment.purchase));
+    final c = ref.read(supabaseProvider);
+    if (c != null) {
+      await ref.read(syncProvider.notifier).syncNow(); // the inquiry must exist on the server
+      try {
+        await c.functions.invoke('whatsapp-send', body: {'inquiry_id': q.id});
+        await ref.read(syncProvider.notifier).syncNow();
+        await _log('استعلام واتساب لمورد', '${r.code} — ${v.name}');
+        return repo.byId(q.id) ?? q;
+      } on FunctionException catch (e) {
+        if (e.status != 501) {
+          final d = e.details;
+          final why = d is Map && d['error'] != null ? '${d['error']}' : 'خطأ ${e.status}';
+          await ref.read(syncProvider.notifier).syncNow();
+          throw StateError('تعذر إرسال الرسالة عبر واتساب: $why');
+        }
+      }
+    }
+    final opened = await ref.read(urlOpenerProvider)(whatsAppLink(wa, q.message));
+    if (!opened) {
+      repo.delete(q.id);
+      throw StateError('تعذر فتح واتساب على هذا الجهاز');
+    }
+    q = q.copyWith(status: InquiryStatus.sent, manual: true, sentAt: DateTime.now());
+    repo.save(q);
+    await _log('استعلام واتساب لمورد', '${r.code} — ${v.name} (من واتساب الجهاز)');
+    return q;
+  }
+
+  /// Records the vendor's answer when it came outside the app (a call, the
+  /// person's own WhatsApp). [outcome] is replied, available or unavailable.
+  Future<void> recordReply(VendorInquiry q, InquiryStatus outcome, {String text = ''}) async {
+    await _need('procurement.write', 'تسجيل ردود الموردين');
+    if (outcome != InquiryStatus.replied && outcome != InquiryStatus.available && outcome != InquiryStatus.unavailable) {
+      throw ArgumentError(outcome);
+    }
+    if (q.status == InquiryStatus.closed) throw StateError('أُرسل طلب الصرف لهذا الاستفسار');
+    final keep = q.status == InquiryStatus.invoiced && outcome != InquiryStatus.unavailable;
+    ref
+        .read(inquiriesRepo)
+        .save(
+          q.copyWith(
+            status: keep ? q.status : outcome,
+            replies: [
+              ...q.replies,
+              if (text.trim().isNotEmpty) InquiryReply(at: DateTime.now(), text: text.trim(), manual: true),
+            ],
+          ),
+        );
+    if (outcome != InquiryStatus.unavailable) _startPurchasing(q);
+    final v = ref.read(vendorsRepo).byId(q.vendorId)?.name ?? '';
+    await _log('رد مورد', '$v — ${outcome.label}${text.trim().isEmpty ? '' : ' — ${text.trim()}'}');
+  }
+
+  /// The vendor answered: the request is now "being bought" from that vendor.
+  void _startPurchasing(VendorInquiry q) {
+    if (q.requestId == null) return;
+    final repo = ref.read(requestsRepo);
+    final r = repo.byId(q.requestId!);
+    if (r != null && r.status == RequestStatus.approved) {
+      repo.save(r.copyWith(status: RequestStatus.purchasing, vendorId: q.vendorId, fulfilment: Fulfilment.purchase));
+    }
+  }
+
+  /// The invoice the vendor sent, when it did not arrive through the
+  /// WhatsApp Business number (saved from the person's own WhatsApp).
+  Future<void> attachInquiryInvoice(VendorInquiry q, String fileName, Uint8List bytes) async {
+    await _need('procurement.write', 'رفع فواتير الموردين');
+    if (q.status == InquiryStatus.closed) throw StateError('أُرسل طلب الصرف لهذا الاستفسار');
+    final mime = StoredFiles.mimeOf(fileName);
+    final key = 'purchases/inquiries/${q.id}/invoice-${DateTime.now().millisecondsSinceEpoch}.${StoredFiles.extOf(mime)}';
+    await ref.read(storedFilesProvider).put(key, bytes, mime);
+    ref
+        .read(inquiriesRepo)
+        .save(
+          q.copyWith(
+            status: InquiryStatus.invoiced,
+            invoiceKey: key,
+            invoiceMime: mime,
+            replies: [
+              ...q.replies,
+              InquiryReply(at: DateTime.now(), text: 'فاتورة: $fileName', mediaKey: key, mime: mime, manual: true),
+            ],
+          ),
+        );
+    _startPurchasing(q);
+    await _log('فاتورة مورد', '${ref.read(vendorsRepo).byId(q.vendorId)?.name ?? ''} — $fileName');
+  }
+
+  /// Reads the vendor's invoice (server, Claude); null when not available.
+  Future<Map<String, dynamic>?> readInquiryInvoice(VendorInquiry q) async {
+    await _need('procurement.write', 'قراءة فاتورة المورد');
+    final c = ref.read(supabaseProvider);
+    if (c == null || q.invoiceKey == null) return null;
+    await ref.read(syncProvider.notifier).syncNow();
+    try {
+      final res = await c.functions.invoke('extract-invoice', body: {'inquiry_id': q.id});
+      final reading = Map<String, dynamic>.from((res.data as Map)['extracted'] as Map);
+      final now = ref.read(inquiriesRepo).byId(q.id) ?? q;
+      final total = (reading['total'] as num?)?.toDouble();
+      ref
+          .read(inquiriesRepo)
+          .save(
+            now.copyWith(
+              invoiceReading: reading,
+              amount: now.amount ?? total,
+              currency: now.currency.isEmpty ? '${reading['currency'] ?? ''}' : null,
+            ),
+          );
+      return reading;
+    } on FunctionException catch (e) {
+      if (e.status == 501) return null;
+      final d = e.details;
+      throw StateError(d is Map && d['error'] != null ? '${d['error']}' : 'تعذرت قراءة الفاتورة (${e.status})');
+    }
+  }
+
+  /// What the payment request will say, filled from the request, the vendor
+  /// and the invoice reading (shown to the person before it is e-mailed).
+  PaymentRequestData paymentRequestFor(VendorInquiry q, {String number = '—', double? amount, String? currency, String notes = ''}) {
+    final r = q.requestId == null ? null : ref.read(requestsRepo).byId(q.requestId!);
+    final v = ref.read(vendorsRepo).byId(q.vendorId);
+    final e = r == null ? null : ref.read(employeesRepo).byId(r.employeeId);
+    final reading = q.invoiceReading;
+    final lines = <PaymentLine>[
+      for (final x in (reading?['lines'] as List?) ?? const [])
+        if (x is Map)
+          PaymentLine(
+            '${x['description'] ?? ''}',
+            (x['quantity'] as num?) ?? 1,
+            (x['unit_price'] as num?)?.toDouble(),
+            (x['line_total'] as num?)?.toDouble(),
+          ),
+    ];
+    final total = amount ?? q.amount ?? (reading?['total'] as num?)?.toDouble() ?? 0;
+    if (lines.isEmpty && r != null) lines.add(PaymentLine(r.title, r.quantity, r.quantity > 0 ? total / r.quantity : null, total));
+    return PaymentRequestData(
+      number: number,
+      date: DateTime.now(),
+      branch: r?.branch ?? q.branch,
+      vendorName: v?.name ?? '',
+      vendorPhone: v == null ? '' : (v.whatsapp.isNotEmpty ? v.whatsapp : v.phone),
+      requestCode: r?.code ?? '-',
+      employee: e?.name ?? '',
+      department: e?.department ?? '',
+      lines: lines,
+      amount: total,
+      currency: currency ?? (q.currency.isNotEmpty ? q.currency : '${reading?['currency'] ?? ''}'),
+      invoiceNumber: '${reading?['invoice_number'] ?? ''}',
+      invoiceDate: DateTime.tryParse('${reading?['invoice_date'] ?? ''}'),
+      notes: notes.trim(),
+      preparedBy: ref.read(sessionProvider)?.name ?? '',
+    );
+  }
+
+  /// Fills in the payment request form, prepares the e-mail to accounting
+  /// with the form and the vendor's invoice attached, and opens it in the
+  /// person's mail program: they only press Send. Returns the request number.
+  Future<String> sendPaymentRequest(VendorInquiry q, {required double amount, String currency = '', String notes = ''}) async {
+    await _need('procurement.write', 'إعداد طلبات الصرف');
+    if (q.invoiceKey == null) throw StateError('لم تصل فاتورة المورد بعد');
+    if (amount <= 0) throw StateError('اكتب المبلغ المطلوب صرفه');
+    final to = PaymentSettings.accountsEmail(ref.read(storeProvider));
+    if (to.isEmpty) throw StateError('حدد بريد قسم الحسابات من الإعدادات ← إعدادات الجهة');
+    final repo = ref.read(inquiriesRepo);
+    var number = q.paymentNumber;
+    if (number == null) {
+      final c = ref.read(supabaseProvider);
+      number = c != null ? '${await c.rpc('next_payment_request_number')}' : _nextNumber('PR', repo.list().map((x) => x.paymentNumber))!;
+    }
+    final data = paymentRequestFor(q, number: number, amount: amount, currency: currency, notes: notes);
+    final invoice = await ref.read(storedFilesProvider).get(q.invoiceKey!);
+    if (invoice == null) throw StateError('تعذر تحميل ملف الفاتورة');
+    final isImage = (q.invoiceMime ?? '').startsWith('image/');
+    final pdf = await buildPaymentRequestPdf(data, invoiceImage: isImage ? invoice : null);
+    final vendorName = data.vendorName.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '_');
+    final draft = paymentRequestEmail(
+      data,
+      to: to,
+      attachments: [
+        EmailAttachment('طلب_صرف_$number.pdf', pdf, 'application/pdf'),
+        EmailAttachment(
+          'فاتورة_${vendorName}_$number.${StoredFiles.extOf(q.invoiceMime ?? 'image/jpeg')}',
+          invoice,
+          q.invoiceMime ?? 'image/jpeg',
+        ),
+      ],
+    );
+    await ref.read(emailDraftOpenerProvider)(draft);
+    repo.save(
+      (repo.byId(q.id) ?? q).copyWith(
+        status: InquiryStatus.closed,
+        paymentNumber: number,
+        paymentSentAt: DateTime.now(),
+        paymentTo: to,
+        amount: amount,
+        currency: data.currency,
+      ),
+    );
+    await _log('طلب صرف للحسابات', '$number — ${data.vendorName} — ${money(amount, data.currency)} — $to');
+    return number;
   }
 
   Future<void> cancelPurchase(Purchase p) async {
@@ -513,6 +744,21 @@ class ProcurementActions {
     if (v.name.trim().isEmpty) throw StateError('اكتب اسم المورد');
     final dup = ref.read(vendorsRepo).list().any((x) => x.id != v.id && x.name.trim() == v.name.trim());
     if (dup) throw StateError('يوجد مورد بنفس الاسم');
+    if (v.whatsapp.trim().isNotEmpty) {
+      final wa = normalizePhone(v.whatsapp);
+      if (wa.isEmpty) throw StateError('رقم الواتساب يجب أن يكون بالصيغة الدولية مثل +249912345678');
+      v = Vendor(
+        id: v.id,
+        name: v.name,
+        type: v.type,
+        contactName: v.contactName,
+        phone: v.phone,
+        email: v.email,
+        whatsapp: wa,
+        terms: v.terms,
+        notes: v.notes,
+      );
+    }
     final isNew = ref.read(vendorsRepo).byId(v.id) == null;
     ref.read(vendorsRepo).save(v);
     await _log(isNew ? 'إضافة مورد' : 'تعديل مورد', v.name);

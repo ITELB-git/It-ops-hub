@@ -18,6 +18,7 @@ The `service_role` key is never placed in the app.
 | `backend/supabase/migrations/20261217000003_team_guards.sql` | Team safety rules (triggers) and `team_list()` |
 | `backend/supabase/migrations/20261217000004_custody_review.sql` | Review rules for signed custody forms |
 | `backend/supabase/migrations/20261217000005_procurement.sql` | Employee requests (`it_requests`), purchase orders (`purchases`), permissions `requests.*` / `procurement.*`, lookup `business_system`, `org_settings.request_signers` |
+| `backend/supabase/migrations/20261217000006_vendor_whatsapp.sql` | `vendors.whatsapp`, `vendor_inquiries` (WhatsApp messages to vendors, replies, invoice, payment request), `org_settings.accounts_email` / `whatsapp_number`, RPC `next_payment_request_number()` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 
@@ -97,7 +98,10 @@ Views: `vault_secrets_meta` (secret labels without values) and `v_licenses` (com
 | `invite-user` | `{kind:'it_user', email, full_name, role_code, allowed_site_ids?}` needs `users.manage`. `{kind:'employee', employee_id}` needs `employees.write`. `{kind:'resend', it_user_id}` re-sends a pending invitation (needs `users.manage`). | `ITMS_INVITE_REDIRECT_URL` (optional) |
 
 All functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase provides automatically.
-- `extract-invoice` (`procurement.write`): `POST {purchase_id}` reads the vendor invoice uploaded at `purchases/<id>/invoice-...` with the Claude API (`claude-opus-5-5`, structured JSON: number, date, currency, lines with quantity, unit price and serial numbers, totals) and stores it in `purchases.invoice_extracted_json`. Answers 501 without `ANTHROPIC_API_KEY`; the app then asks for the invoice details by hand.
+- `extract-invoice` (`procurement.write`): `POST {purchase_id}` reads the vendor invoice uploaded at `purchases/<id>/invoice-...` with the Claude API (`claude-opus-5-5`, structured JSON: number, date, currency, lines with quantity, unit price and serial numbers, totals) and stores it in `purchases.invoice_extracted_json`. `POST {inquiry_id}` does the same for an invoice a vendor sent over WhatsApp (`vendor_inquiries.invoice_extracted_json`). Answers 501 without `ANTHROPIC_API_KEY`; the app then asks for the invoice details by hand.
+- `whatsapp-send` (`procurement.write`): `POST {inquiry_id}` sends the inquiry from the organization's WhatsApp Business number (Cloud API). Uses the approved template `WA_INQUIRY_TEMPLATE` when set (body parameters: vendor, item, quantity, reference), else plain text (only allowed within 24 h of the vendor's last message). Sets the inquiry to `sent` (with `wa_message_id`) or `failed` (`send_error`). Answers 501 when WhatsApp is not configured; the app then opens WhatsApp on the device (`wa.me`) and the person presses Send.
+- `whatsapp-webhook` (public, called by Meta): `GET` answers the subscription check with `WA_VERIFY_TOKEN`; `POST` checks the `X-Hub-Signature-256` with `WA_APP_SECRET`, finds the vendor by number and the inquiry (reply context or latest open one), saves images/PDFs to `signed-forms/purchases/inquiries/<id>/...`, appends to `replies`, sets the inquiry `replied` or `invoiced`, logs the message in `inbound_messages`, and moves the request from `approved` to `purchasing`. Deploy with `--no-verify-jwt`.
+  Secrets: `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN` (permanent system-user token), `WA_APP_SECRET`, `WA_VERIFY_TOKEN` (any random string), `WA_INQUIRY_TEMPLATE` (template name), `WA_TEMPLATE_LANG` (default `ar`), `WA_GRAPH_VERSION` (default `v23.0`).
 
 ## Storage buckets
 All three buckets are private. Access is governed by policies.
@@ -143,3 +147,23 @@ The app compares the reading with `expected_json` (what was printed): missing si
 - `purchases`: purchase order with lines in `items` jsonb (`description, category, quantity, unit_price, request_id, received, hw`). Status: `draft → pending_approval → approved → ordered → received` (`cancelled`). `procurement.approve` approves; prices are locked after approval. Receiving in the app creates the stock devices (condition new, specs, `purchase_cost`) and marks linked requests `ready`.
 - Receiving: the vendor invoice must be uploaded first (the server refuses `received` without `invoice_key`). The app compares the invoice with the order line by line (quantity, price, items missing or extra, total), the person confirms (differences need a reason, kept in `received_notes`), and the received quantities become assets with their serial numbers, cost and vendor.
 - Staff accounts may insert their own requests (`source_channel` ≠ `it_app`, `hr_verification` `missing` or `pending`) and read them.
+
+## Vendors over WhatsApp and payment requests (migration 000006)
+Flow: an approved request → choose a registered vendor (with a WhatsApp number in international form) → "إرسال استعلام عبر واتساب" → the vendor's reply comes back into the request (`vendor_inquiries.replies`) and the request shows **قيد الشراء** (`purchasing`) → the vendor sends the invoice (image/PDF) → "تجهيز طلب صرف" fills the payment request form (number `PR-YYYY-NNNNN`, vendor, request, employee, invoice lines and amount, read by `extract-invoice` when configured) → the app opens an e-mail to `org_settings.accounts_email` with the form PDF and the invoice attached (Windows/macOS: an unsent `.eml` draft that Outlook opens; phones: the share sheet) → the person presses Send. The inquiry is then `closed` with `payment_request_number`, `payment_request_sent_at`, `payment_request_to`.
+Without the WhatsApp Business API the same flow works by hand: WhatsApp opens on the device with the text ready, and IT records the reply ("متوفر / غير متوفر") and uploads the invoice the vendor sent.
+
+### Setting up the organization's WhatsApp Business number (Meta Cloud API)
+1. In Meta Business Suite create (or use) the business, then in developers.facebook.com create an app of type Business and add the WhatsApp product.
+2. Add the organization's phone number (it must not be in use by the WhatsApp app; it receives a code to verify) and note its **Phone number ID**.
+3. Business settings → System users → create one with admin role, give it the app and the WhatsApp account, and generate a permanent token with `whatsapp_business_messaging` and `whatsapp_business_management` → `WA_ACCESS_TOKEN`. The app's **App secret** (App settings → Basic) → `WA_APP_SECRET`.
+4. WhatsApp Manager → Message templates → create a Utility template in Arabic, e.g. name `vendor_inquiry`, body:
+   `مرحباً {{1}}، نود الاستفسار عن توفر: {{2}} (الكمية: {{3}}). يرجى الرد بالتوفر والسعر ومدة التوريد. المرجع: {{4}}` and wait for approval.
+5. Deploy and set secrets:
+   ```bash
+   supabase db push
+   supabase functions deploy whatsapp-send
+   supabase functions deploy whatsapp-webhook --no-verify-jwt
+   supabase secrets set WA_PHONE_NUMBER_ID=... WA_ACCESS_TOKEN=... WA_APP_SECRET=... WA_VERIFY_TOKEN=$(openssl rand -hex 16) WA_INQUIRY_TEMPLATE=vendor_inquiry
+   ```
+6. In the Meta app → WhatsApp → Configuration → Webhook: callback URL `https://<project>.supabase.co/functions/v1/whatsapp-webhook`, verify token = `WA_VERIFY_TOKEN`, then subscribe to the `messages` field.
+7. In the app: Settings → إعدادات الجهة → "بريد قسم الحسابات" and "رقم واتساب الجهة"; add each vendor's WhatsApp number in the vendors tab.

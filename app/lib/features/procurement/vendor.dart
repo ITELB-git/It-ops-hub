@@ -11,6 +11,7 @@ class Vendor implements Entity {
     this.contactName = '',
     this.phone = '',
     this.email = '',
+    this.whatsapp = '',
     this.terms = '',
     this.notes = '',
   });
@@ -22,11 +23,17 @@ class Vendor implements Entity {
   final String contactName;
   final String phone;
   final String email;
+  final String whatsapp; // E.164, e.g. +249912345678
   final String terms; // sla_terms: delivery, warranty, payment
   final String notes;
 
   String get typeLabel => OrgData.label('vendor_type', type);
-  String get contact => [contactName, phone, email].where((x) => x.isNotEmpty).join(' • ');
+  String get contact => [
+    contactName,
+    phone,
+    if (whatsapp.isNotEmpty && whatsapp != normalizePhone(phone)) 'واتساب \u2066$whatsapp\u2069',
+    email,
+  ].where((x) => x.isNotEmpty).join(' • ');
 
   factory Vendor.fromJson(Map<String, dynamic> j) => Vendor(
     id: s(j, 'id'),
@@ -35,6 +42,7 @@ class Vendor implements Entity {
     contactName: s(j, 'contact_name'),
     phone: s(j, 'phone'),
     email: s(j, 'email'),
+    whatsapp: s(j, 'whatsapp'),
     terms: s(j, 'sla_terms'),
     notes: s(j, 'contract_notes'),
   );
@@ -49,7 +57,23 @@ class Vendor implements Entity {
     'contact_name': _b(contactName),
     'phone': _b(phone),
     'email': _b(email),
+    'whatsapp': _b(whatsapp),
     'sla_terms': _b(terms),
     'contract_notes': _b(notes),
   };
+}
+
+/// International number as WhatsApp expects it (+ and 7–15 digits), or ''
+/// when [raw] can't be one. Arabic-Indic digits, spaces, dashes and a leading
+/// 00 are accepted.
+String normalizePhone(String raw) {
+  const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+  final b = StringBuffer();
+  for (final ch in raw.trim().split('')) {
+    final i = ar.indexOf(ch), j = fa.indexOf(ch);
+    b.write(i >= 0 ? '$i' : (j >= 0 ? '$j' : ch));
+  }
+  var v = b.toString().replaceAll(RegExp(r'[\s\-().]'), '');
+  if (v.startsWith('00')) v = '+${v.substring(2)}';
+  return RegExp(r'^\+[1-9][0-9]{6,14}$').hasMatch(v) ? v : '';
 }

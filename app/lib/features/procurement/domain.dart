@@ -84,6 +84,7 @@ enum RequestStatus {
   submitted('submitted', 'جديد بانتظار القرار', AppColors.amber),
   approved('approved', 'موافق عليه', AppColors.sky),
   rejected('rejected', 'مرفوض', AppColors.rose),
+  purchasing('purchasing', 'قيد الشراء', AppColors.navy2),
   ordered('ordered', 'تم طلب الشراء', AppColors.violet),
   ready('ready', 'وصل، بانتظار التسليم', AppColors.cyan),
   fulfilled('fulfilled', 'تم التسليم', AppColors.emerald),
@@ -94,6 +95,9 @@ enum RequestStatus {
   final String label;
   final Color color;
   bool get isOpen => this != rejected && this != fulfilled && this != cancelled;
+
+  /// Approved and not yet on a purchase order (a vendor may be talking to us).
+  bool get toBuy => this == approved || this == purchasing;
   static RequestStatus parse(String? v) => values.firstWhere((e) => e.db == v, orElse: () => submitted);
 }
 

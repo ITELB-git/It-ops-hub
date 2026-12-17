@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/branches.dart';
 import '../../core/di.dart';
 import '../../core/layout/app_logo.dart';
 import '../../core/security/auth_service.dart';
@@ -32,6 +33,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _userId;
   bool _busy = false;
   bool _obscure = true;
+
+  /// Branch to work in after signing in (the branches are created by the
+  /// manager in Settings). The last choice is remembered on this device.
+  static const _branchKey = 'login.branch';
+  late String _branch = () {
+    final v = ref.read(storeProvider).meta(_branchKey);
+    return v != null && (v == Branches.all || Branches.codes.contains(v)) ? v : Branches.all;
+  }();
   bool _capsLock = false;
   String? _error;
   int _shake = 0;
@@ -88,6 +97,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
     try {
       await ref.read(sessionProvider.notifier).signIn(login, _secret.text);
+      final user = ref.read(sessionProvider);
+      ref.read(storeProvider).setMeta(_branchKey, _branch);
+      ref.read(branchFilterProvider); // starts at the user's own branch, if any
+      if (user != null && user.branch == null) ref.read(branchFilterProvider.notifier).set(_branch);
     } on AccessDenied catch (e) {
       _fail(e.message);
     } catch (e) {
@@ -408,6 +421,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ],
                 ),
               ),
+              if (Branches.codes.length > 1) ...[
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  initialValue: _branch,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الفرع', prefixIcon: Icon(Icons.location_on_outlined)),
+                  items: [
+                    for (final c in [Branches.all, ...Branches.codes]) DropdownMenuItem(value: c, child: Text(Branches.label(c))),
+                  ],
+                  onChanged: (v) => setState(() => _branch = v ?? Branches.all),
+                ),
+              ],
               const SizedBox(height: 18),
               _SignInButton(busy: _busy, onPressed: _submit),
               if (local == null && ref.read(supabaseProvider) != null)

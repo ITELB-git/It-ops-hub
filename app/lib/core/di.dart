@@ -9,6 +9,7 @@ import '../features/employees/domain.dart';
 import '../features/licenses/domain.dart';
 import '../features/procurement/domain.dart';
 import '../features/procurement/vendor.dart';
+import '../features/procurement/inquiry.dart';
 import '../features/sims/domain.dart';
 import '../features/tickets/domain.dart';
 import 'config/branches.dart';
@@ -111,6 +112,7 @@ final movementsRepo = Provider(
 final vendorsRepo = Provider((ref) => Repository<Vendor>(ref.watch(storeProvider), 'vendors', Vendor.fromJson));
 final requestsRepo = Provider((ref) => Repository<ItRequest>(ref.watch(storeProvider), 'it_requests', ItRequest.fromJson));
 final purchasesRepo = Provider((ref) => Repository<Purchase>(ref.watch(storeProvider), 'purchases', Purchase.fromJson));
+final inquiriesRepo = Provider((ref) => Repository<VendorInquiry>(ref.watch(storeProvider), 'vendor_inquiries', VendorInquiry.fromJson));
 final auditRepo = Provider((ref) => Repository<AuditEntry>(ref.watch(storeProvider), AuditService.table, AuditEntry.fromJson));
 
 final devicesProvider = StreamProvider((ref) => ref.watch(devicesRepo).watch());
@@ -121,6 +123,7 @@ final licensesProvider = StreamProvider((ref) => ref.watch(licensesRepo).watch()
 final vendorsProvider = StreamProvider((ref) => ref.watch(vendorsRepo).watch());
 final requestsProvider = StreamProvider((ref) => ref.watch(requestsRepo).watch());
 final purchasesProvider = StreamProvider((ref) => ref.watch(purchasesRepo).watch());
+final inquiriesProvider = StreamProvider((ref) => ref.watch(inquiriesRepo).watch());
 final auditProvider = StreamProvider((ref) => ref.watch(auditRepo).watch());
 
 // ---------------------------------------------------------------------------

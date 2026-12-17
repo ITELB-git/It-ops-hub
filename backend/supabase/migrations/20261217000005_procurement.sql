@@ -3,7 +3,8 @@
 -- it_requests  : what an employee asks for (new device, replacement, upgrade,
 --                accessory, software...). Comes from the IT app today and
 --                from the staff app / WhatsApp bot later (source_channel).
---                submitted -> approved | rejected -> ordered -> ready -> fulfilled
+--                submitted -> approved | rejected -> purchasing (a vendor answered)
+--                -> ordered -> ready -> fulfilled
 --                (cancelled at any open step).
 -- purchases    : a purchase order with its lines in `items` (jsonb):
 --                [{description, category, quantity, unit_price, request_id, received}]
@@ -46,7 +47,7 @@ create table it_requests (
   quantity           int not null default 1 check (quantity > 0),
   priority           text not null default 'medium' check (priority in ('low','medium','high','critical')),
   status             text not null default 'submitted'
-                     check (status in ('submitted','approved','rejected','ordered','ready','fulfilled','cancelled')),
+                     check (status in ('submitted','approved','rejected','purchasing','ordered','ready','fulfilled','cancelled')),
   source_channel     text not null default 'it_app' check (source_channel in ('it_app','staff_app','whatsapp','email')),
   decided_by_it_id   uuid references it_users(id),
   decided_at         timestamptz,
@@ -241,6 +242,9 @@ begin
   end loop;
 end $$;
 
+grant select, insert, update, delete on it_requests, purchases to authenticated;
+grant all on it_requests, purchases to service_role;
+grant usage on sequence request_number_seq, purchase_number_seq to authenticated, service_role;
 select apply_it_policies('it_requests', 'requests',    true);
 select apply_it_policies('purchases',   'procurement', true);
 

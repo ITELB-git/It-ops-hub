@@ -17,7 +17,9 @@ import '../../core/sync/sync_api.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../procurement/payment_request.dart' show PaymentSettings;
 import '../procurement/signers.dart';
+import '../procurement/vendor.dart' show normalizePhone;
 import '../team/application.dart' show OrgDomains;
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -277,6 +279,8 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
   late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
   late final _systems = TextEditingController(text: OrgData.options('business_system').values.join('\n'));
   late final _domains = TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
+  late final _accounts = TextEditingController(text: ref.read(storeProvider).meta(PaymentSettings.accountsKey) ?? '');
+  late final _wa = TextEditingController(text: ref.read(storeProvider).meta(PaymentSettings.whatsappKey) ?? '');
 
   List<String> _lines(TextEditingController c) => c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
 
@@ -284,10 +288,20 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     final cats = _lines(_cats);
     final sims = _lines(_sims);
     final domains = OrgDomains.read(_domains.text);
+    final accounts = _accounts.text.trim();
+    if (accounts.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(accounts)) {
+      return showToast(context, 'بريد قسم الحسابات غير صحيح', error: true);
+    }
+    final wa = _wa.text.trim().isEmpty ? '' : normalizePhone(_wa.text);
+    if (_wa.text.trim().isNotEmpty && wa.isEmpty) {
+      return showToast(context, 'رقم واتساب الجهة يجب أن يكون بالصيغة الدولية مثل +249912345678', error: true);
+    }
     OrgSettings.orgName = _name.text.trim();
     final store = ref.read(storeProvider);
     OrgSettings.save(store);
     store.setMeta(OrgDomains.metaKey, jsonEncode(domains));
+    store.setMeta(PaymentSettings.accountsKey, accounts);
+    store.setMeta(PaymentSettings.whatsappKey, wa);
     if (cats.isNotEmpty) OrgData.saveLookupLabels('ticket_category', cats);
     if (sims.isNotEmpty) OrgData.saveLookupLabels('sim_provider', sims);
     final systems = _lines(_systems);
@@ -295,7 +309,15 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     final client = ref.read(supabaseProvider);
     if (client != null) {
       try {
-        await client.from('org_settings').update({'org_name': OrgSettings.orgName, 'allowed_email_domains': domains}).eq('id', true);
+        await client
+            .from('org_settings')
+            .update({
+              'org_name': OrgSettings.orgName,
+              'allowed_email_domains': domains,
+              'accounts_email': accounts.isEmpty ? null : accounts,
+              'whatsapp_number': wa.isEmpty ? null : wa,
+            })
+            .eq('id', true);
         await client.from('lookups').upsert([
           for (final r in [
             ...OrgData.lookups('ticket_category', activeOnly: false),
@@ -405,6 +427,28 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
               label: const Text('إدارة التوقيعات'),
             ),
           ],
+        ),
+      ),
+      gap,
+      TextField(
+        controller: _accounts,
+        keyboardType: TextInputType.emailAddress,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(
+          labelText: 'بريد قسم الحسابات',
+          helperText: 'تُجهَّز إليه طلبات الصرف تلقائياً مع فاتورة المورد',
+          prefixIcon: Icon(Icons.account_balance_outlined),
+        ),
+      ),
+      gap,
+      TextField(
+        controller: _wa,
+        keyboardType: TextInputType.phone,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(
+          labelText: 'رقم واتساب الجهة (WhatsApp Business)',
+          helperText: 'الرقم الذي تُرسل منه استفسارات الموردين وتصل إليه ردودهم — يُربط بالخادم (انظر دليل التفعيل)',
+          prefixIcon: Icon(Icons.chat_outlined),
         ),
       ),
       gap,

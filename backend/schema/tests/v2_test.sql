@@ -249,5 +249,22 @@ update it_requests set hr_verification='verified', hr_signer='مدير المو�
 \echo '   replacing the scan of a verified form (expect ERROR)'
 update it_requests set hr_form_sha256='def' where id='ee000000-0000-0000-0000-000000000026';
 update it_requests set status='approved' where id='ee000000-0000-0000-0000-000000000026' returning status;
+\echo '== 26 vendor inquiries over WhatsApp'
+reset role;
+insert into vendors (id, name, vendor_type, whatsapp) values ('dd000000-0000-0000-0000-000000000026','مورد','hardware','+249912345678');
+\echo '   bad WhatsApp number (expect ERROR)'
+insert into vendors (name, vendor_type, whatsapp) values ('x','hardware','0912345678');
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+\echo '   help desk sends an inquiry (expect ERROR: read only)'
+insert into vendor_inquiries (vendor_id, request_id, site_id, message_text)
+  values ('dd000000-0000-0000-0000-000000000026','ee000000-0000-0000-0000-000000000025','a0000000-0000-0000-0000-00000000000a','هل يتوفر؟');
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+insert into vendor_inquiries (id, vendor_id, request_id, site_id, message_text)
+  values ('cc000000-0000-0000-0000-000000000026','dd000000-0000-0000-0000-000000000026','ee000000-0000-0000-0000-000000000025',
+          'a0000000-0000-0000-0000-00000000000a','هل يتوفر لابتوب Core i5؟') returning status, created_by_it_id is not null as stamped;
+update vendor_inquiries set status='invoiced', payment_request_sent_at=now(), payment_request_to='accounts@example.com'
+  where id='cc000000-0000-0000-0000-000000000026' returning payment_request_number like 'PR-%' as numbered;
+select next_payment_request_number() like 'PR-%' as rpc_numbered;
 reset role;
 select set_config('request.jwt.claim.sub','',false);

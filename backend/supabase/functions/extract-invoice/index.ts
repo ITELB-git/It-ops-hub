@@ -1,6 +1,7 @@
 // ITMS: read a vendor invoice (scan, photo or PDF) with Claude.
 //
 // POST { purchase_id }  ->  { extracted }
+// POST { inquiry_id }   ->  { extracted }   (invoice a vendor sent over WhatsApp)
 //
 // The invoice is taken from the private `signed-forms` bucket
 // (purchases/<id>/invoice-...), sent to the Claude API, and the reading is
@@ -59,17 +60,21 @@ const SCHEMA = {
 serve(async (req, body) => {
   const user = userClient(req);
   await requirePerm(user, "procurement.write");
-  const purchaseId = str(body.purchase_id, "purchase_id");
+  const inquiryId = typeof body.inquiry_id === "string" && body.inquiry_id ? body.inquiry_id : null;
+  const purchaseId = inquiryId ? null : str(body.purchase_id, "purchase_id");
 
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) throw new HttpError(501, "invoice reading is not configured on the server");
 
-  const { data: po, error } = await user.from("purchases")
-    .select("id, status, invoice_key, invoice_mime").eq("id", purchaseId).is("deleted_at", null).maybeSingle();
+  const table = inquiryId ? "vendor_inquiries" : "purchases";
+  const rowId = (inquiryId ?? purchaseId)!;
+  const { data: row, error } = await user.from(table)
+    .select("id, status, invoice_key, invoice_mime").eq("id", rowId).is("deleted_at", null).maybeSingle();
   if (error) throw new HttpError(400, error.message);
-  if (!po) throw new HttpError(404, "purchase not found");
-  if (!po.invoice_key) throw new HttpError(409, "no invoice uploaded for this purchase");
-  if (!["approved", "ordered"].includes(po.status)) throw new HttpError(409, `purchase is ${po.status}`);
+  if (!row) throw new HttpError(404, inquiryId ? "inquiry not found" : "purchase not found");
+  if (!row.invoice_key) throw new HttpError(409, "no invoice uploaded");
+  if (!inquiryId && !["approved", "ordered"].includes(row.status)) throw new HttpError(409, `purchase is ${row.status}`);
+  const po = row;
 
   const file = await serviceClient().storage.from("signed-forms").download(po.invoice_key);
   if (file.error || !file.data) throw new HttpError(404, "invoice file not found in storage");
@@ -110,10 +115,10 @@ serve(async (req, body) => {
     throw new HttpError(502, "unexpected answer from the extraction service");
   }
 
-  const { error: upErr } = await user.from("purchases").update({
+  const { error: upErr } = await user.from(table).update({
     invoice_extracted_json: { ...extracted, provider: `anthropic:${res.model}` },
-    invoice_extracted_at: new Date().toISOString(),
-  }).eq("id", purchaseId);
+    ...(inquiryId ? {} : { invoice_extracted_at: new Date().toISOString() }),
+  }).eq("id", rowId);
   if (upErr) throw new HttpError(403, upErr.message);
 
   return json({ extracted });

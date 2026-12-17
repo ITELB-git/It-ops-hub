@@ -17,6 +17,8 @@ import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/features/employees/domain.dart';
 import 'package:it_ops_hub/features/procurement/application.dart';
 import 'package:it_ops_hub/features/procurement/domain.dart';
+import 'package:it_ops_hub/features/procurement/inquiry.dart';
+import 'package:it_ops_hub/features/procurement/payment_request.dart';
 import 'package:it_ops_hub/features/procurement/vendor.dart';
 import 'package:it_ops_hub/features/reports/data_io.dart';
 import 'package:it_ops_hub/features/tickets/application.dart';
@@ -447,4 +449,107 @@ void main() {
     expect(done.fulfilment, Fulfilment.action);
     expect(done.actionNotes, contains('ahmed.ali'));
   });
+
+  test('vendor WhatsApp inquiry → reply → invoice → payment request e-mailed to accounting', () async {
+    final store = SqliteLocalStore.memory();
+    loadSampleData(store);
+    final auth = LocalAuthService(store);
+    await auth.createUser(name: 'm', role: AppRole.itManager, pin: '1234');
+    await auth.createUser(name: 'h', role: AppRole.helpDesk, pin: '1234');
+    final opened = <Uri>[];
+    final drafts = <EmailDraft>[];
+    final c = ProviderContainer(
+      overrides: [
+        storeProvider.overrideWithValue(store),
+        urlOpenerProvider.overrideWithValue((u) async {
+          opened.add(u);
+          return true;
+        }),
+        emailDraftOpenerProvider.overrideWithValue((d) async => drafts.add(d)),
+      ],
+    );
+    Future<void> as(String name) =>
+        c.read(sessionProvider.notifier).signIn(auth.users.firstWhere((u) => u['name'] == name)['id'] as String, '1234');
+    await as('m');
+    final a = c.read(procurementActionsProvider);
+    final emp = c.read(employeesRepo).list().first;
+
+    // Vendor numbers are kept in international form; a bad number is refused.
+    expect(normalizePhone('00249 91-234-5678'), '+249912345678');
+    expect(normalizePhone('٠٩١٢٣'), '');
+    await expectLater(a.saveVendor(Vendor(id: newId(), name: 'x', whatsapp: '0912')), throwsA(isA<StateError>()));
+    final vendor = Vendor(id: newId(), name: 'مؤسسة الحاسوب', phone: '0912345678', whatsapp: '00249912345678');
+    await a.saveVendor(vendor);
+    expect(c.read(vendorsRepo).byId(vendor.id)!.whatsapp, '+249912345678');
+
+    final r = await a.createRequest(
+      ItRequest(
+        id: newId(),
+        employeeId: emp.id,
+        branch: emp.branch,
+        category: 'laptop',
+        title: 'لابتوب',
+        quantity: 2,
+        createdAt: DateTime.now(),
+      ),
+    );
+    final v = c.read(vendorsRepo).byId(vendor.id)!;
+    await expectLater(a.sendInquiry(r, v, 'x'), throwsA(isA<StateError>())); // not approved yet
+    await a.decide(r, approve: true, notes: 'عاجل');
+
+    // No WhatsApp Business server here: WhatsApp opens with the text filled in.
+    final text = a.inquiryText(c.read(requestsRepo).byId(r.id)!, v);
+    expect(text, contains('الكمية: 2'));
+    await as('h');
+    await expectLater(a.sendInquiry(c.read(requestsRepo).byId(r.id)!, v, text), throwsA(isA<AccessDenied>()));
+    await as('m');
+    final q = await a.sendInquiry(c.read(requestsRepo).byId(r.id)!, v, text);
+    expect(opened.single.toString(), startsWith('https://wa.me/249912345678?text='));
+    expect(q.status, InquiryStatus.sent);
+    expect(q.manual, isTrue);
+
+    // The vendor answers: the request is now "being bought" from that vendor.
+    await a.recordReply(q, InquiryStatus.available, text: 'متوفر، 650 للجهاز، التسليم غداً');
+    final buying = c.read(requestsRepo).byId(r.id)!;
+    expect(buying.status, RequestStatus.purchasing);
+    expect(buying.vendorId, vendor.id);
+    expect(buying.status.toBuy, isTrue);
+
+    // The invoice arrives; no accounts e-mail yet → told to set it.
+    final img = Uint8List.fromList(base64Decode(_png1x1));
+    await a.attachInquiryInvoice(c.read(inquiriesRepo).byId(q.id)!, 'invoice.png', img);
+    final inv = c.read(inquiriesRepo).byId(q.id)!;
+    expect(inv.status, InquiryStatus.invoiced);
+    expect(inv.replies.length, 2);
+    final sub = c.listen(alertsProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(sub.read().any((x) => x.title.contains('فاتورة مورد')), isTrue);
+    await expectLater(a.sendPaymentRequest(inv, amount: 1300), throwsA(isA<StateError>()));
+    store.setMeta(PaymentSettings.accountsKey, 'accounts@example.com');
+
+    final n = await a.sendPaymentRequest(inv, amount: 1300, currency: 'USD', notes: 'تحويل بنكي');
+    expect(n, 'PR-${DateTime.now().year}-00001');
+    final mail = drafts.single;
+    expect(mail.to, 'accounts@example.com');
+    expect(mail.subject, contains(n));
+    expect(mail.text, contains('مؤسسة الحاسوب'));
+    expect(mail.text, contains('1,300.00 USD'));
+    expect(mail.attachments.map((x) => x.mime), ['application/pdf', 'image/png']);
+    expect(String.fromCharCodes(mail.attachments.first.bytes.take(4)), '%PDF');
+    final eml = utf8.decode(buildEml(mail));
+    expect(eml, contains('X-Unsent: 1'));
+    expect(eml, contains('To: accounts@example.com'));
+    final done = c.read(inquiriesRepo).byId(q.id)!;
+    expect(done.status, InquiryStatus.closed);
+    expect(done.paymentNumber, n);
+    expect(done.paymentTo, 'accounts@example.com');
+    await expectLater(a.recordReply(done, InquiryStatus.available), throwsA(isA<StateError>()));
+
+    // The order can still be made from the request, with that vendor.
+    final po = await a.savePurchase(a.draftFromRequests([c.read(requestsRepo).byId(r.id)!], branch: emp.branch));
+    expect(po.vendorId, vendor.id);
+    expect(c.read(requestsRepo).byId(r.id)!.status, RequestStatus.ordered);
+  });
 }
+
+const _png1x1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

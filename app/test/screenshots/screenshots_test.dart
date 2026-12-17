@@ -20,6 +20,7 @@ import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/features/custody/custody_docs_page.dart';
 import 'package:it_ops_hub/features/devices/devices_page.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
+import 'package:it_ops_hub/features/procurement/inquiries_panel.dart';
 import 'package:it_ops_hub/features/procurement/procurement_page.dart';
 import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
@@ -188,10 +189,37 @@ void main() {
       await tester.pumpAndSettle();
       showRequestDetails(tester.element(find.byType(ProcurementPage)), c.read(requestsRepo).byId('rq-3')!);
       await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        for (final el in find.byType(Image).evaluate()) {
+          await precacheImage((el.widget as Image).image, el);
+        }
+      });
+      await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_request_whatsapp.png'));
       await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -2000));
       await tester.pumpAndSettle();
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_request_purchase.png'));
       Navigator.of(tester.element(find.text('طريقة التنفيذ'))).pop();
+      await tester.pumpAndSettle();
+      showPaymentRequest(tester.element(find.byType(ProcurementPage)), 'iq-1');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        for (final el in find.byType(Image).evaluate()) {
+          await precacheImage((el.widget as Image).image, el);
+        }
+      });
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_payment_request.png'));
+      Navigator.of(tester.element(find.text('تجهيز البريد للحسابات'))).pop();
+      await tester.pumpAndSettle();
+      openVendorForm(tester.element(find.byType(ProcurementPage)), existing: c.read(vendorsRepo).byId('vd-1'));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_vendor_form.png'));
+      Navigator.of(tester.element(find.text('الاسم التجاري للمورد'))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('الموردون ('));
       await tester.pumpAndSettle();

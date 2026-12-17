@@ -16,6 +16,8 @@ import '../devices/domain.dart';
 import '../employees/domain.dart';
 import 'application.dart';
 import 'domain.dart';
+import 'inquiries_panel.dart';
+import 'inquiry.dart';
 import 'signers.dart';
 import 'vendor.dart';
 
@@ -56,7 +58,7 @@ class _ProcurementPageState extends ConsumerState<ProcurementPage> {
     final wide = MediaQuery.sizeOf(context).width >= 600;
     final canPo = me?.canCode('procurement.write') ?? false;
     final waiting = requests
-        .where((r) => r.status == RequestStatus.approved && r.purchaseId == null && (r.fulfilment ?? r.type.usual) == Fulfilment.purchase)
+        .where((r) => r.status.toBuy && r.purchaseId == null && (r.fulfilment ?? r.type.usual) == Fulfilment.purchase)
         .toList();
 
     return ListView(
@@ -138,7 +140,8 @@ class _ProcurementPageState extends ConsumerState<ProcurementPage> {
         all
             .where(
               (r) =>
-                  (_reqStatus == 'ALL' || (_reqStatus == 'open' ? r.status.isOpen : r.status.db == _reqStatus)) &&
+                  (_reqStatus == 'ALL' ||
+                      (_reqStatus == 'open' ? r.status.isOpen : (_reqStatus == 'tobuy' ? r.status.toBuy : r.status.db == _reqStatus))) &&
                   (_q.isEmpty || '${r.code} ${r.title} ${r.details} ${employees[r.employeeId]?.name ?? ''}'.contains(_q)),
             )
             .toList()
@@ -160,7 +163,7 @@ class _ProcurementPageState extends ConsumerState<ProcurementPage> {
           value: '${waiting.length}',
           icon: Icons.shopping_basket_outlined,
           color: AppColors.sky,
-          onTap: () => setState(() => _reqStatus = RequestStatus.approved.db),
+          onTap: () => setState(() => _reqStatus = 'tobuy'),
         ),
         KpiCard(
           label: 'وصلت بانتظار التسليم',
@@ -277,7 +280,20 @@ class _ProcurementPageState extends ConsumerState<ProcurementPage> {
                         backgroundColor: Color(0x1A0EA5E9),
                         child: Icon(Icons.storefront_rounded, color: AppColors.sky),
                       ),
-                      title: Text(v.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      title: Row(
+                        children: [
+                          Flexible(
+                            child: Text(v.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                          ),
+                          if (v.whatsapp.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            const Tooltip(
+                              message: 'مربوط بواتساب',
+                              child: Icon(Icons.chat_rounded, size: 16, color: Color(0xFF128C7E)),
+                            ),
+                          ],
+                        ],
+                      ),
                       subtitle: Text(
                         [v.typeLabel, if (v.contact.isNotEmpty) v.contact, if (v.terms.isNotEmpty) v.terms].join(' • '),
                         maxLines: 2,
@@ -699,11 +715,11 @@ class _RequestDetailsState extends ConsumerState<_RequestDetails> {
     final fulfilled = r.fulfilledAssetId == null ? null : ref.read(devicesRepo).byId(r.fulfilledAssetId!);
     final canDecide = me?.canCode('requests.approve') ?? false;
     final canWrite = me?.canCode('requests.write') ?? false;
-    final canDeliver =
-        canWrite && (r.status == RequestStatus.approved || r.status == RequestStatus.ready || r.status == RequestStatus.ordered);
+    final canDeliver = canWrite && (r.status.toBuy || r.status == RequestStatus.ready || r.status == RequestStatus.ordered);
     final how = r.fulfilment ?? r.type.usual;
     final vendors = [...(ref.watch(vendorsProvider).value ?? const <Vendor>[])]..sort((x, y) => x.name.compareTo(y.name));
     final purchases = ref.watch(purchasesProvider).value ?? const <Purchase>[];
+    final inquiries = ref.watch(inquiriesProvider).value ?? const <VendorInquiry>[];
     final stock = canDeliver && r.category != null ? a.stockFor(r) : const <Device>[];
     if (_device != null && !stock.any((d) => d.id == _device)) _device = null;
     _device ??= stock.firstOrNull?.id;
@@ -841,7 +857,8 @@ class _RequestDetailsState extends ConsumerState<_RequestDetails> {
                   ],
                 ),
               ),
-            if (r.status == RequestStatus.approved && (me?.canCode('procurement.write') ?? false)) ...[
+            if (r.status.toBuy || inquiries.any((q) => q.requestId == r.id)) InquiriesPanel(request: r, vendors: vendors),
+            if (r.status.toBuy && (me?.canCode('procurement.write') ?? false)) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
                 icon: const Icon(Icons.add_shopping_cart_rounded),
@@ -1736,6 +1753,9 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
   late final _contact = TextEditingController(text: widget.existing?.contactName);
   late final _phone = TextEditingController(text: widget.existing?.phone);
   late final _email = TextEditingController(text: widget.existing?.email);
+  late final _wa = TextEditingController(text: widget.existing?.whatsapp);
+  late bool _sameWa =
+      widget.existing == null || widget.existing!.whatsapp.isEmpty || widget.existing!.whatsapp == normalizePhone(widget.existing!.phone);
   late final _terms = TextEditingController(text: widget.existing?.terms);
   late final _notes = TextEditingController(text: widget.existing?.notes);
 
@@ -1749,7 +1769,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
       children: [
         TextField(
           controller: _name,
-          decoration: const InputDecoration(labelText: 'اسم المورد'),
+          decoration: const InputDecoration(labelText: 'الاسم التجاري للمورد'),
         ),
         const SizedBox(height: 12),
         Select<String>(label: 'النشاط', width: null, value: _type, items: types, onChanged: (v) => setState(() => _type = v)),
@@ -1767,12 +1787,36 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
               child: TextField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'الهاتف'),
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(labelText: 'الهاتف', hintText: '+249912345678'),
+                onChanged: (_) => setState(() {}),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _sameWa,
+          onChanged: (v) => setState(() => _sameWa = v ?? true),
+          title: const Text('رقم الواتساب هو نفس رقم الهاتف'),
+        ),
+        if (!_sameWa)
+          TextField(
+            controller: _wa,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(labelText: 'رقم الواتساب', hintText: '+249912345678', prefixIcon: Icon(Icons.chat_outlined)),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Text(
+            'يُكتب بالصيغة الدولية (مثل +249...) لتتمكن من مراسلة المورد من صفحة الطلبات بواتساب.',
+            style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+          ),
+        ),
         TextField(
           controller: _email,
           keyboardType: TextInputType.emailAddress,
@@ -1814,6 +1858,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
                   contactName: _contact.text.trim(),
                   phone: _phone.text.trim(),
                   email: _email.text.trim(),
+                  whatsapp: _sameWa ? normalizePhone(_phone.text) : _wa.text.trim(),
                   terms: _terms.text.trim(),
                   notes: _notes.text.trim(),
                 );

@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../employees/custody.dart';
 import '../employees/domain.dart';
 import '../procurement/domain.dart';
+import '../procurement/inquiry.dart';
 import '../licenses/domain.dart';
 import '../tickets/domain.dart';
 
@@ -111,6 +112,27 @@ final alertsProvider = Provider<List<AppAlert>>((ref) {
         '/procurement',
       ),
     );
+  }
+  if (me?.canCode('procurement.write') ?? false) {
+    final inquiries = ref.watch(inquiriesProvider).value ?? const <VendorInquiry>[];
+    final replied = inquiries.where((q) => q.status == InquiryStatus.replied || q.status == InquiryStatus.available).length;
+    final invoiced = inquiries.where((q) => q.status == InquiryStatus.invoiced).length;
+    if (invoiced > 0) {
+      out.add(
+        AppAlert(
+          AlertLevel.warning,
+          Icons.receipt_long_rounded,
+          '$invoiced فاتورة مورد وصلت عبر واتساب',
+          'جهّز طلب الصرف وأرسله للحسابات',
+          '/procurement',
+        ),
+      );
+    }
+    if (replied > 0) {
+      out.add(
+        AppAlert(AlertLevel.info, Icons.mark_chat_read_outlined, '$replied رد من الموردين', 'افتح الطلب لمتابعة الشراء', '/procurement'),
+      );
+    }
   }
   final toApprovePo = purchases.where((p) => p.status == PurchaseStatus.pending).length;
   if (toApprovePo > 0 && (me?.canCode('procurement.approve') ?? false)) {
