@@ -248,10 +248,9 @@ class _DevicesTable extends ConsumerWidget {
                                   [if (d.brand.isNotEmpty) d.brand, d.model].join(' '),
                                   style: const TextStyle(fontWeight: FontWeight.w800),
                                 ),
-                                if ((d.osType ?? d.adminUrl) != null)
+                                if (d.hwSummary.isNotEmpty || (d.osType ?? d.adminUrl) != null)
                                   Text(
-                                    d.osType ?? d.adminUrl!,
-                                    textDirection: TextDirection.ltr,
+                                    d.hwSummary.isNotEmpty ? d.hwSummary : (d.osType ?? d.adminUrl!),
                                     style: const TextStyle(fontSize: 11, color: AppColors.muted),
                                   ),
                               ],
@@ -445,8 +444,10 @@ class _DeviceCardState extends ConsumerState<_DeviceCard> {
                   _kv('لوحة التحكم', d.adminUrl ?? '-', ltr: true),
                   _kv('SSID', d.ssid ?? '-', ltr: true),
                 ] else ...[
+                  if (d.hwSummary.isNotEmpty) _kv('المواصفات', d.hwSummary),
                   _kv('النظام', d.osType ?? '-', ltr: true),
-                  _kv('المواصفات', d.specs ?? '-'),
+                  _kv('الحالة', d.conditionLabel),
+                  if ((d.specs ?? '').isNotEmpty) _kv('ملاحظات', d.specs!),
                 ],
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -524,6 +525,8 @@ Future<bool> confirmDelete(BuildContext context, String what) async =>
     ) ??
     false;
 
+enum _Holder { stock, employee, transfer }
+
 void openDeviceForm(BuildContext context, {Device? existing}) {
   showAdaptiveForm(
     context,
@@ -555,10 +558,57 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
   late final _url = TextEditingController(text: widget.existing?.adminUrl);
   final _secret = TextEditingController();
   bool _obscure = true;
+  late final Map<String, String> _hw = {...?widget.existing?.hw};
+  late final _gpuModel = TextEditingController(text: widget.existing?.hw['gpu_model']);
+  late String _condition = widget.existing?.condition ?? 'new';
+  late _Holder _holder = _employee == null ? _Holder.stock : _Holder.employee;
+
+  static const _cpus = [
+    'Core i3',
+    'Core i5',
+    'Core i7',
+    'Core i9',
+    'Core Ultra 5',
+    'Core Ultra 7',
+    'Ryzen 3',
+    'Ryzen 5',
+    'Ryzen 7',
+    'Ryzen 9',
+    'Celeron / Pentium',
+    'Apple M1',
+    'Apple M2',
+    'Apple M3',
+    'Apple M4',
+    'Xeon',
+  ];
+  static const _rams = ['4GB', '8GB', '12GB', '16GB', '24GB', '32GB', '64GB'];
+  static const _storages = ['128GB SSD', '256GB SSD', '512GB SSD', '1TB SSD', '2TB SSD', '500GB HDD', '1TB HDD', '256GB SSD + 1TB HDD'];
+  static const _laptopScreens = ['11.6', '13.3', '14', '15.6', '16', '17.3'];
+  static const _desktopScreens = ['19.5', '21.5', '23.8', '27', '32'];
+
+  /// Dropdown with the common values, keeping any other value already stored.
+  Widget _pick(String key, String label, List<String> options, {String Function(String)? show}) {
+    final v = _hw[key];
+    return Select<String?>(
+      label: label,
+      width: null,
+      value: v,
+      items: {null: '—', for (final o in options) o: show?.call(o) ?? o, if (v != null && !options.contains(v)) v: show?.call(v) ?? v},
+      onChanged: (x) => setState(() => x == null ? _hw.remove(key) : _hw[key] = x),
+    );
+  }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final e = widget.existing;
+    if (_holder != _Holder.stock && _employee == null) {
+      showToast(context, 'اختر الموظف المستلم', error: true);
+      return;
+    }
+    if (_holder == _Holder.transfer && _employee == e?.assignedEmployeeId) {
+      showToast(context, 'اختر موظفاً غير الحامل الحالي للجهاز', error: true);
+      return;
+    }
     final d = Device(
       id: e?.id ?? newId(),
       code: e?.code ?? 'DEV-${DateTime.now().millisecondsSinceEpoch % 100000}',
@@ -572,9 +622,16 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
       osType: _os.text.trim(),
       ssid: _ssid.text.trim(),
       adminUrl: _url.text.trim(),
-      assignedEmployeeId: _employee,
-      status: _status,
+      assignedEmployeeId: _holder == _Holder.stock ? null : _employee,
+      status: _holder == _Holder.stock && _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
       notes: e?.notes ?? '',
+      hw: DeviceType.ofCategory(_category) == DeviceType.computer
+          ? {
+              ..._hw..remove('gpu_model'),
+              if (_hw['gpu'] == 'dedicated' && _gpuModel.text.trim().isNotEmpty) 'gpu_model': _gpuModel.text.trim(),
+            }
+          : const {},
+      condition: _condition,
     );
     final ok = await runAction(context, () async {
       await ref.read(deviceActionsProvider).save(d, secret: _secret.text);
@@ -620,6 +677,49 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             decoration: const InputDecoration(labelText: 'الرقم التسلسلي / IMEI'),
           ),
           gap,
+          if (DeviceType.ofCategory(_category) == DeviceType.computer) ...[
+            const Text(
+              'مواصفات الجهاز',
+              style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+            ),
+            const SizedBox(height: 8),
+            _pick('cpu', 'المعالج', _cpus),
+            gap,
+            Row(
+              children: [
+                Expanded(child: _pick('ram', 'الرام', _rams)),
+                const SizedBox(width: 8),
+                Expanded(child: _pick('storage', 'التخزين', _storages)),
+              ],
+            ),
+            gap,
+            Row(
+              children: [
+                Expanded(
+                  child: _pick('gpu', 'كرت الشاشة', const [
+                    'integrated',
+                    'dedicated',
+                  ], show: (v) => v == 'dedicated' ? 'يوجد كرت شاشة منفصل' : 'مدمج فقط (بدون كرت)'),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _pick(
+                    'screen',
+                    _category == 'desktop' ? 'مقاس الشاشة (بوصة)' : 'حجم الشاشة (بوصة)',
+                    _category == 'desktop' ? _desktopScreens : _laptopScreens,
+                  ),
+                ),
+              ],
+            ),
+            if (_hw['gpu'] == 'dedicated') ...[
+              gap,
+              TextFormField(
+                controller: _gpuModel,
+                decoration: const InputDecoration(labelText: 'نوع كرت الشاشة (مثال: RTX 3050 4GB)'),
+              ),
+            ],
+            gap,
+          ],
           Select<String>(
             label: 'الفرع',
             width: null,
@@ -633,17 +733,62 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             decoration: const InputDecoration(labelText: 'الموقع (مكتب / غرفة السيرفرات...)'),
           ),
           gap,
-          Select<String?>(
-            label: 'بعهدة الموظف',
+          Select<String>(
+            label: 'حالة الجهاز',
             width: null,
-            value: _employee,
-            items: {null: '— غير مسلَّم لموظف —', for (final e in employees) e.id: e.name},
-            onChanged: (v) => setState(() => _employee = v),
+            value: _condition,
+            items: Device.conditions,
+            onChanged: (v) => setState(() => _condition = v),
           ),
           gap,
-          if (_employee == null) ...[
+          const Text(
+            'مكان الجهاز الآن',
+            style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+          ),
+          const SizedBox(height: 6),
+          SegmentedButton<_Holder>(
+            segments: [
+              const ButtonSegment(value: _Holder.stock, label: Text('بالمخزن'), icon: Icon(Icons.inventory_2_outlined)),
+              const ButtonSegment(value: _Holder.employee, label: Text('بعهدة موظف'), icon: Icon(Icons.person_outline)),
+              if (widget.existing?.assignedEmployeeId != null)
+                const ButtonSegment(value: _Holder.transfer, label: Text('تحويل لموظف آخر'), icon: Icon(Icons.swap_horiz)),
+            ],
+            selected: {_holder},
+            onSelectionChanged: (x) => setState(() {
+              _holder = x.first;
+              if (_holder == _Holder.stock) {
+                _employee = null;
+              } else if (_holder == _Holder.employee) {
+                _employee = widget.existing?.assignedEmployeeId ?? _employee;
+              } else {
+                _employee = null;
+              }
+            }),
+          ),
+          gap,
+          if (_holder == _Holder.transfer && widget.existing?.assignedEmployeeId != null) ...[
+            Text(
+              'من: ${employees.where((x) => x.id == widget.existing!.assignedEmployeeId).firstOrNull?.name ?? '-'}',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (_holder != _Holder.stock) ...[
+            Select<String?>(
+              label: _holder == _Holder.transfer ? 'إلى الموظف' : 'الموظف المستلم',
+              width: null,
+              value: _employee,
+              items: {
+                null: '— اختر الموظف —',
+                for (final e in employees)
+                  if (_holder != _Holder.transfer || e.id != widget.existing?.assignedEmployeeId) e.id: e.name,
+              },
+              onChanged: (v) => setState(() => _employee = v),
+            ),
+            gap,
+          ] else ...[
             Select<AssetStatus>(
-              label: 'الحالة',
+              label: 'الوضع التشغيلي',
               width: null,
               value: _status == AssetStatus.assigned ? AssetStatus.inStock : _status,
               items: {
@@ -672,7 +817,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             gap,
             TextFormField(
               controller: _specs,
-              decoration: const InputDecoration(labelText: 'المواصفات'),
+              decoration: const InputDecoration(labelText: 'ملاحظات أو مواصفات إضافية'),
             ),
           ],
           gap,

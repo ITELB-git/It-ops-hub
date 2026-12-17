@@ -203,7 +203,13 @@ Future<Uint8List> buildClearancePdf(Employee e, Custody c, ClearanceKind kind, U
           for (final d in c.devices)
             row(
               d.categoryLabel,
-              [d.brand, d.model, if (d.serial.isNotEmpty) 'S/N ${d.serial}', d.osType ?? ''].where((x) => x.isNotEmpty).join(' '),
+              [
+                d.brand,
+                d.model,
+                if (d.serial.isNotEmpty) 'S/N ${d.serial}',
+                d.hwSummary,
+                d.osType ?? '',
+              ].where((x) => x.isNotEmpty).join(' '),
             ),
           for (final s in c.sims) row('شريحة ${s.providerLabel}', '${s.number} ${s.package}'),
           if (c.isEmpty) row('العهدة', 'لا توجد'),

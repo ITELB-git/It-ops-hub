@@ -303,6 +303,8 @@ class DataIo {
             assignedEmployeeId: holder,
             status: status,
             notes: g('ملاحظات'),
+            hw: existing?.hw ?? const {},
+            condition: existing?.condition ?? 'good',
           ),
           errors,
           updates: existing != null,

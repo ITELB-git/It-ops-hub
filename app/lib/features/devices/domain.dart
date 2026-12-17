@@ -59,6 +59,8 @@ class Device implements Entity {
     this.assignedEmployeeId,
     AssetStatus? status,
     this.notes = '',
+    this.hw = const {},
+    this.condition = 'good',
   }) : status = assignedEmployeeId != null
            ? AssetStatus.assigned
            : (status == null || status == AssetStatus.assigned ? AssetStatus.deployed : status);
@@ -79,6 +81,24 @@ class Device implements Entity {
   final String? assignedEmployeeId;
   final AssetStatus status;
   final String notes;
+
+  /// Structured hardware specs (computers): cpu, ram, storage, gpu, gpu_model, screen.
+  final Map<String, String> hw;
+
+  /// Server `condition_grade`: new | good | fair | damaged.
+  final String condition;
+
+  static const conditions = {'new': 'جديد', 'good': 'مستخدم — حالة جيدة', 'fair': 'مستخدم — حالة مقبولة', 'damaged': 'تالف / يحتاج صيانة'};
+  String get conditionLabel => conditions[condition] ?? condition;
+
+  /// One line such as "Core i5 · 8GB RAM · 256GB SSD · كرت شاشة · 14 بوصة".
+  String get hwSummary => [
+    if ((hw['cpu'] ?? '').isNotEmpty) hw['cpu'],
+    if ((hw['ram'] ?? '').isNotEmpty) '${hw['ram']} RAM',
+    if ((hw['storage'] ?? '').isNotEmpty) hw['storage'],
+    if (hw['gpu'] == 'dedicated') (hw['gpu_model'] ?? '').isNotEmpty ? 'كرت شاشة ${hw['gpu_model']}' : 'كرت شاشة منفصل',
+    if ((hw['screen'] ?? '').isNotEmpty) 'شاشة ${hw['screen']} بوصة',
+  ].join(' · ');
 
   DeviceType get type => DeviceType.ofCategory(category);
   String get categoryLabel => OrgData.label('asset_category', category);
@@ -103,6 +123,11 @@ class Device implements Entity {
       assignedEmployeeId: sn(j, 'assigned_employee_id'),
       status: AssetStatus.parse(sn(j, 'status')),
       notes: s(j, 'notes'),
+      hw: {
+        for (final e in ((spec['hw'] ?? const {}) as Map).entries)
+          if (e.value != null && '${e.value}'.isNotEmpty) '${e.key}': '${e.value}',
+      },
+      condition: s(j, 'condition_grade', 'good'),
     );
   }
 
@@ -122,7 +147,9 @@ class Device implements Entity {
       if (_blank(specs) != null) 'text': specs!.trim(),
       if (_blank(ssid) != null) 'ssid': ssid!.trim(),
       if (_blank(adminUrl) != null) 'admin_url': adminUrl!.trim(),
+      if (hw.isNotEmpty) 'hw': hw,
     },
+    'condition_grade': condition,
     'os_type': _blank(osType),
     'assigned_employee_id': assignedEmployeeId,
     'status': status.db,
@@ -145,6 +172,8 @@ class Device implements Entity {
     assignedEmployeeId: clearEmployee ? null : (assignedEmployeeId ?? this.assignedEmployeeId),
     status: status ?? this.status,
     notes: notes,
+    hw: hw,
+    condition: condition,
   );
 
   bool matches(String q) {
@@ -152,6 +181,7 @@ class Device implements Entity {
     return model.toLowerCase().contains(x) ||
         brand.toLowerCase().contains(x) ||
         serial.toLowerCase().contains(x) ||
+        hwSummary.toLowerCase().contains(x) ||
         location.toLowerCase().contains(x) ||
         (code ?? '').toLowerCase().contains(x);
   }

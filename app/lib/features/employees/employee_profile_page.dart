@@ -92,7 +92,11 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               leading: Icon(d.type == DeviceType.mobile ? Icons.phone_android : Icons.laptop, color: AppColors.navy),
               title: Text(d.label, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
-                [if (d.code != null) d.code!, if ((d.osType ?? '').isNotEmpty) d.osType!].join(' • '),
+                [
+                  if (d.code != null) d.code!,
+                  if (d.hwSummary.isNotEmpty) d.hwSummary,
+                  if ((d.osType ?? '').isNotEmpty) d.osType!,
+                ].join(' • '),
                 textDirection: TextDirection.ltr,
                 textAlign: TextAlign.start,
               ),

@@ -18,6 +18,8 @@ import 'package:it_ops_hub/core/di.dart';
 import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/features/custody/custody_docs_page.dart';
+import 'package:it_ops_hub/features/devices/devices_page.dart';
+import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
@@ -99,6 +101,40 @@ void main() {
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }
+
+      // Device form with the laptop specs and holder choice.
+      c.read(routerProvider).go('/devices');
+      await tester.pumpAndSettle();
+      final laptop = c.read(devicesRepo).list().firstWhere((d) => d.category == 'laptop' && d.assignedEmployeeId != null);
+      c
+          .read(devicesRepo)
+          .save(
+            Device(
+              id: laptop.id,
+              code: laptop.code,
+              category: laptop.category,
+              brand: 'Lenovo',
+              model: laptop.model,
+              serial: 'PF-3K29XQ',
+              branch: laptop.branch,
+              assignedEmployeeId: laptop.assignedEmployeeId,
+              osType: laptop.osType,
+              condition: 'good',
+              hw: const {
+                'cpu': 'Core i5',
+                'ram': '16GB',
+                'storage': '512GB SSD',
+                'gpu': 'dedicated',
+                'gpu_model': 'MX550 2GB',
+                'screen': '14',
+              },
+            ),
+          );
+      openDeviceForm(tester.element(find.byType(DevicesPage)), existing: c.read(devicesRepo).byId(laptop.id));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_form.png'));
+      Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
+      await tester.pumpAndSettle();
 
       // Review of signed custody forms: one with a difference, one matching.
       c.read(routerProvider).go('/custody');

@@ -12,6 +12,8 @@ import 'package:it_ops_hub/core/storage/local_store_native.dart';
 import 'package:it_ops_hub/core/storage/repository.dart';
 import 'package:it_ops_hub/features/alerts/alerts.dart';
 import 'package:it_ops_hub/features/custody/application.dart';
+import 'package:it_ops_hub/features/devices/application.dart';
+import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/features/employees/domain.dart';
 import 'package:it_ops_hub/features/reports/data_io.dart';
 import 'package:it_ops_hub/features/tickets/application.dart';
@@ -207,5 +209,28 @@ void main() {
       );
       await expectLater(c.read(custodyDocActionsProvider).approve(doc), throwsA(isA<AccessDenied>()));
     });
+  });
+
+  test('laptop specs are kept, and a transfer between employees is logged', () async {
+    final c = await _signedIn(AppRole.itManager);
+    final emps = c.read(employeesRepo).list();
+    final d = Device(
+      id: newId(),
+      category: 'laptop',
+      model: 'ThinkPad',
+      branch: c.read(employeesRepo).list().first.branch,
+      hw: const {'cpu': 'Core i5', 'ram': '8GB', 'storage': '256GB SSD', 'gpu': 'dedicated', 'gpu_model': 'MX550', 'screen': '14'},
+      condition: 'new',
+    );
+    final a = c.read(deviceActionsProvider);
+    await a.save(d);
+    final saved = c.read(devicesRepo).byId(d.id)!;
+    expect(saved.hwSummary, 'Core i5 · 8GB RAM · 256GB SSD · كرت شاشة MX550 · شاشة 14 بوصة');
+    expect(saved.condition, 'new');
+    await a.save(saved.copyWith(assignedEmployeeId: emps[0].id));
+    await a.save(c.read(devicesRepo).byId(d.id)!.copyWith(assignedEmployeeId: emps[1].id));
+    final moves = c.read(movementsRepo).list().where((m) => m.assetId == d.id).map((m) => '${m.action}:${m.employeeId}').toList();
+    expect(moves, containsAll(['handover:${emps[0].id}', 'return:${emps[0].id}', 'transfer:${emps[1].id}']));
+    expect(c.read(devicesRepo).byId(d.id)!.hw['cpu'], 'Core i5');
   });
 }
