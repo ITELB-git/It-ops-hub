@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/branches.dart';
+import 'branches_manager.dart';
 import '../../core/config/org_settings.dart';
 import '../../core/di.dart';
 import '../../core/org/org_data.dart';
@@ -271,7 +272,6 @@ class _OrgSection extends ConsumerStatefulWidget {
 
 class _OrgSectionState extends ConsumerState<_OrgSection> {
   late final _name = TextEditingController(text: OrgSettings.orgName);
-  late final _branches = TextEditingController(text: OrgSettings.branches.entries.map((e) => '${e.key} = ${e.value}').join('\n'));
   late final _cats = TextEditingController(text: OrgSettings.ticketCategories.values.join('\n'));
   late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
   late final _domains = TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
@@ -279,14 +279,6 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
   List<String> _lines(TextEditingController c) => c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
 
   Future<void> _save() async {
-    final branches = <String, String>{};
-    for (final l in _lines(_branches)) {
-      final parts = l.split('=');
-      final code = parts.first.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9_]'), '');
-      if (code.isEmpty) continue;
-      branches[code] = parts.length > 1 ? parts.sublist(1).join('=').trim() : code;
-    }
-    if (branches.isEmpty) return showToast(context, 'أضف فرعاً واحداً على الأقل', error: true);
     final cats = _lines(_cats);
     final sims = _lines(_sims);
     final domains = OrgDomains.read(_domains.text);
@@ -294,7 +286,6 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     final store = ref.read(storeProvider);
     OrgSettings.save(store);
     store.setMeta(OrgDomains.metaKey, jsonEncode(domains));
-    OrgData.saveSites(branches); // synced like any other table
     if (cats.isNotEmpty) OrgData.saveLookupLabels('ticket_category', cats);
     if (sims.isNotEmpty) OrgData.saveLookupLabels('sim_provider', sims);
     final client = ref.read(supabaseProvider);
@@ -332,13 +323,29 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         ),
       ),
       gap,
-      TextField(
-        controller: _branches,
-        minLines: 3,
-        maxLines: 8,
-        decoration: const InputDecoration(
-          labelText: 'الفروع — سطر لكل فرع بالصيغة: الرمز = الاسم',
-          helperText: 'مثال:  HQ = المقر الرئيسي',
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.location_on_outlined, color: AppColors.sky),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('الفروع: ${OrgSettings.branches.values.join('، ')}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () async {
+                await showBranchesManager(context, ref);
+                if (mounted) setState(() {});
+              },
+              icon: const Icon(Icons.edit_location_alt_outlined),
+              label: const Text('إضافة / تعديل الفروع'),
+            ),
+          ],
         ),
       ),
       gap,

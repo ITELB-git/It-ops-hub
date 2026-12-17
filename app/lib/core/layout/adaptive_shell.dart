@@ -9,6 +9,7 @@ import '../config/app_config.dart';
 import '../config/branches.dart';
 import '../di.dart';
 import '../security/rbac.dart';
+import '../../features/settings/branches_manager.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'app_logo.dart';
@@ -366,6 +367,8 @@ class _TopBar extends ConsumerWidget {
   }
 }
 
+const _manage = '__manage_branches';
+
 class _BranchMenu extends ConsumerWidget {
   const _BranchMenu({this.light = false});
   final bool light;
@@ -379,9 +382,25 @@ class _BranchMenu extends ConsumerWidget {
     return PopupMenuButton<String>(
       enabled: !locked,
       tooltip: 'تصفية حسب الفرع',
-      onSelected: (v) => ref.read(branchFilterProvider.notifier).set(v),
+      onSelected: (v) => v == _manage ? showBranchesManager(context, ref) : ref.read(branchFilterProvider.notifier).set(v),
       itemBuilder: (_) => [
         for (final c in [Branches.all, ...Branches.codes]) PopupMenuItem(value: c, child: Text(Branches.label(c))),
+        if (user?.canCode('settings.manage') ?? false) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem(
+            value: _manage,
+            child: Row(
+              children: [
+                Icon(Icons.add_location_alt_outlined, size: 18, color: AppColors.sky),
+                SizedBox(width: 8),
+                Text(
+                  'إضافة / تعديل الفروع',
+                  style: TextStyle(color: AppColors.sky, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
