@@ -176,6 +176,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 6),
+          Text(
+            'الإصدار ${AppConfig.version} • تصميم وتطوير: ${AppConfig.developer} (${AppConfig.developerEn})\n${AppConfig.copyright}',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.navy),
+          ),
+          const SizedBox(height: 6),
           Text('المستخدم الحالي: ${user?.name} (${user?.role.description})', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
         ]),
       ],

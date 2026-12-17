@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' as intl;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/io/files.dart';
+import '../../core/widgets/developer_mark.dart';
 import 'domain.dart';
 
 // The staff app's screens. The same widgets run in the published staff app
@@ -988,6 +989,8 @@ class _StaffSignInState extends State<StaffSignIn> {
                 const SizedBox(height: 18),
                 FilledButton(onPressed: _busy ? null : _go, child: Text(_sent ? 'دخول' : 'إرسال رمز الدخول')),
                 if (_sent) TextButton(onPressed: () => setState(() => _sent = false), child: const Text('تغيير البريد')),
+                const SizedBox(height: 24),
+                DeveloperMark(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ],
             ),
           ),

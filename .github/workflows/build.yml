@@ -44,6 +44,22 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: flutter pub get
+      # Developer signing key (secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Without them the debug key is used.
+      - name: Android signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > android/app/release.jks
+            printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > android/key.properties
+            echo "signing with the developer key"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: release signed with the debug key"
+          fi
       - run: flutter build apk --release ${{ env.DART_DEFINES }}
       - run: flutter build appbundle --release ${{ env.DART_DEFINES }}
       - uses: actions/upload-artifact@v4
@@ -56,17 +72,35 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    env:
+      WIN_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WIN_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: flutter pub get
       - run: flutter build windows --release ${{ env.DART_DEFINES }}
+      # Optional Authenticode signing (secrets WINDOWS_CERT_PFX_BASE64, WINDOWS_CERT_PASSWORD):
+      # removes the SmartScreen "unknown publisher" warning. Skipped without a certificate.
+      - name: Sign itms.exe
+        if: ${{ env.WIN_CERT != '' }}
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:WIN_CERT))
+          $st = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $st sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:WIN_PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 build\windows\x64\runner\Release\itms.exe
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
           $v = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value)
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" windows\installer\itms.iss
+      - name: Sign the installer
+        if: ${{ env.WIN_CERT != '' }}
+        shell: pwsh
+        run: |
+          $st = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          Get-ChildItem build\windows\installer\*.exe | ForEach-Object { & $st sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:WIN_PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 $_.FullName }
       - uses: actions/upload-artifact@v4
         with:
           name: ITMS-Windows

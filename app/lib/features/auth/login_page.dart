@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/widgets/developer_mark.dart';
 import '../../core/config/branches.dart';
 import '../../core/di.dart';
 import '../../core/layout/app_logo.dart';
@@ -138,150 +139,157 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     return Scaffold(
       backgroundColor: AppColors.navy,
-      body: NetworkBackdrop(
-        controller: _backdrop,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final wide = c.maxWidth >= 920;
-              final card = _card(local, firstRun, users);
-              if (!wide) {
-                return Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: Column(
-                        children: [
-                          const OrbitingLogo(size: 64, child: AppLogo(size: 64)),
-                          const SizedBox(height: 6),
-                          const EnterFrom(
-                            delay: 150,
-                            child: Text(
-                              AppConfig.appName,
-                              style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2),
-                            ),
-                          ),
-                          const EnterFrom(
-                            delay: 250,
-                            child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 13)),
-                          ),
-                          const SizedBox(height: 10),
-                          EnterFrom(
-                            delay: 300,
-                            child: SizedBox(
-                              height: 22,
-                              child: TypewriterText(_features, style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 13)),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          EnterFrom(
-                            delay: 400,
-                            dy: 40,
-                            child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.05, child: card), 120),
-                          ),
-                          const SizedBox(height: 14),
-                          _status(local != null),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(
-                    flex: 6,
-                    child: PointerTilt(
-                      controller: _backdrop,
-                      maxTilt: 0,
-                      shift: -18,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 64),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const OrbitingLogo(size: 84, child: AppLogo(size: 84)),
-                            const SizedBox(height: 12),
-                            const EnterFrom(
-                              delay: 150,
-                              child: Text(
-                                AppConfig.appName,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 56,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 4,
-                                  height: 1.1,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: NetworkBackdrop(
+              controller: _backdrop,
+              child: SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final wide = c.maxWidth >= 920;
+                    final card = _card(local, firstRun, users);
+                    if (!wide) {
+                      return Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: Column(
+                              children: [
+                                const OrbitingLogo(size: 64, child: AppLogo(size: 64)),
+                                const SizedBox(height: 6),
+                                const EnterFrom(
+                                  delay: 150,
+                                  child: Text(
+                                    AppConfig.appName,
+                                    style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2),
+                                  ),
                                 ),
-                              ),
-                            ),
-                            const EnterFrom(
-                              delay: 250,
-                              child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 20)),
-                            ),
-                            const SizedBox(height: 22),
-                            EnterFrom(
-                              delay: 350,
-                              child: SizedBox(
-                                height: 34,
-                                child: TypewriterText(
-                                  _features,
-                                  style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 20, fontWeight: FontWeight.w700),
+                                const EnterFrom(
+                                  delay: 250,
+                                  child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 13)),
                                 ),
-                              ),
+                                const SizedBox(height: 10),
+                                EnterFrom(
+                                  delay: 300,
+                                  child: SizedBox(
+                                    height: 22,
+                                    child: TypewriterText(_features, style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 13)),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                EnterFrom(
+                                  delay: 400,
+                                  dy: 40,
+                                  child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.05, child: card), 120),
+                                ),
+                                const SizedBox(height: 14),
+                                _status(local != null),
+                              ],
                             ),
-                            const SizedBox(height: 26),
-                            EnterFrom(
-                              delay: 500,
-                              child: Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
+                          ),
+                        ),
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: PointerTilt(
+                            controller: _backdrop,
+                            maxTilt: 0,
+                            shift: -18,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 64),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  for (final (icon, label) in const [
-                                    (Icons.devices_other_rounded, 'الأصول والعهد'),
-                                    (Icons.support_agent_rounded, 'البلاغات'),
-                                    (Icons.sim_card_rounded, 'الشرائح'),
-                                    (Icons.verified_user_rounded, 'التراخيص'),
-                                    (Icons.lock_rounded, 'خزنة كلمات المرور'),
-                                  ])
-                                    _FeatureChip(icon: icon, label: label),
+                                  const OrbitingLogo(size: 84, child: AppLogo(size: 84)),
+                                  const SizedBox(height: 12),
+                                  const EnterFrom(
+                                    delay: 150,
+                                    child: Text(
+                                      AppConfig.appName,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 56,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 4,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ),
+                                  const EnterFrom(
+                                    delay: 250,
+                                    child: Text(AppConfig.tagline, style: TextStyle(color: Colors.white70, fontSize: 20)),
+                                  ),
+                                  const SizedBox(height: 22),
+                                  EnterFrom(
+                                    delay: 350,
+                                    child: SizedBox(
+                                      height: 34,
+                                      child: TypewriterText(
+                                        _features,
+                                        style: const TextStyle(color: Color(0xFFBAE6FD), fontSize: 20, fontWeight: FontWeight.w700),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 26),
+                                  EnterFrom(
+                                    delay: 500,
+                                    child: Wrap(
+                                      spacing: 10,
+                                      runSpacing: 10,
+                                      children: [
+                                        for (final (icon, label) in const [
+                                          (Icons.devices_other_rounded, 'الأصول والعهد'),
+                                          (Icons.support_agent_rounded, 'البلاغات'),
+                                          (Icons.sim_card_rounded, 'الشرائح'),
+                                          (Icons.verified_user_rounded, 'التراخيص'),
+                                          (Icons.lock_rounded, 'خزنة كلمات المرور'),
+                                        ])
+                                          _FeatureChip(icon: icon, label: label),
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 5,
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(32),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 430),
-                          child: Column(
-                            children: [
-                              EnterFrom(
-                                delay: 300,
-                                dy: 40,
-                                child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card), 190),
-                              ),
-                              const SizedBox(height: 16),
-                              _status(local != null),
-                            ],
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
+                        Expanded(
+                          flex: 5,
+                          child: Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(32),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 430),
+                                child: Column(
+                                  children: [
+                                    EnterFrom(
+                                      delay: 300,
+                                      dy: 40,
+                                      child: _gate(PointerTilt(controller: _backdrop, maxTilt: 0.07, child: card), 190),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _status(local != null),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
-        ),
+          const Positioned(left: 0, right: 0, bottom: 6, child: IgnorePointer(child: DeveloperMark())),
+        ],
       ),
     );
   }

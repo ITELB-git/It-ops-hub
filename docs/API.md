@@ -191,3 +191,9 @@ Without the WhatsApp Business API the same flow works by hand: WhatsApp opens on
    `flutter build web -t lib/staff/main_staff.dart --dart-define-from-file=staff_app.json`
    Host the `build/web` folder (any static host over HTTPS) and type its address in the page to get the link and QR code.
 3. Employees sign in with their company e-mail and a one-time code (no password). Invite them from the page (invite-user, kind=employee). In Supabase → Authentication → Email templates, the "Magic Link" template must show the code: `{{ .Token }}`.
+
+## Signing the builds (developer: Mohamed Elhassan Omar)
+
+- Android: repository secrets `ANDROID_KEYSTORE_BASE64` (the .jks file in base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them release builds use the debug key. Keep a backup of the key: losing it means the app can no longer be updated on devices or in Google Play.
+- Windows: `WINDOWS_CERT_PFX_BASE64` and `WINDOWS_CERT_PASSWORD` (an Authenticode code-signing certificate). CI then signs itms.exe and the installer; without it Windows SmartScreen shows "unknown publisher".
+- The developer's name is in the exe file properties, the installer publisher, the sign-in screens and Settings → حول التطبيق.

@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "ITMS" "\0"
+            VALUE "CompanyName", "Mohamed Elhassan Omar - محمد الحسن عمر" "\0"
             VALUE "FileDescription", "ITMS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "itms" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 ITMS. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Mohamed Elhassan Omar (محمد الحسن عمر). All rights reserved." "\0"
             VALUE "OriginalFilename", "itms.exe" "\0"
             VALUE "ProductName", "ITMS" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
