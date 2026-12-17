@@ -39,6 +39,11 @@ class SyncService {
     'licenses_contracts',
     'clearance_docs',
     'custody_movements',
+    'strategies',
+    'strategy_goals',
+    'strategy_progress',
+    'training_lessons',
+    'employee_training',
   ];
 
   /// Pulled but never pushed (managed on the server).

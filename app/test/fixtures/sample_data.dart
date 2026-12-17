@@ -442,3 +442,76 @@ void addSampleEmployeeFile(LocalStore store, {String? createdBy}) {
   }
   store.putMany('employee_accounts', accounts);
 }
+
+/// A department strategy with plans, lessons and some completed training
+/// (call after [addSampleDeviceHistory] so the upgrades are linked).
+void addSampleStrategy(LocalStore store) {
+  final now = DateTime.now();
+  String day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  final start = day(now.subtract(const Duration(days: 200)));
+  final end = day(now.add(const Duration(days: 165)));
+  final emps = store.all('employees')..sort((a, b) => '${a['emp_code']}'.compareTo('${b['emp_code']}'));
+  final levels = ['weak', 'good', 'very_good', 'weak', 'excellent', 'good'];
+  for (final (i, e) in emps.indexed) {
+    store.put('employees', {...e, 'tech_literacy': levels[i % levels.length]});
+  }
+  store.put('strategies', {
+    'id': 'st-1',
+    'title': 'تحديث البنية التقنية ورفع كفاءة الموظفين',
+    'description': 'ترقية أجهزة الموظفين القديمة، توحيد الشبكات في الفروع، وتدريب الموظفين على أساسيات الأنظمة والأمان.',
+    'scope': 'it_department',
+    'period_start': start,
+    'period_end': end,
+    'status': 'active',
+  });
+  final goals = [
+    ('g-1', 'ترقية أجهزة اللابتوب إلى 16GB', 'device_upgrade', 'plan', {'device_type': 'computer'}, null, -150, 60),
+    ('g-2', 'شراء أجهزة جديدة للموظفين الجدد', 'device_purchase', 'plan', <String, dynamic>{}, 6, -200, 120),
+    ('g-3', 'تدريب الموظفين على الأساسيات', 'training', 'plan', <String, dynamic>{}, null, -60, 90),
+    ('g-4', 'توحيد أجهزة الشبكة في الفروع', 'manual', 'plan', <String, dynamic>{}, 100, -100, 20),
+    ('g-5', 'الانتقال إلى البريد السحابي', 'manual', 'future', <String, dynamic>{}, null, 200, 400),
+  ];
+  for (final (i, g) in goals.indexed) {
+    store.put('strategy_goals', {
+      'id': g.$1,
+      'strategy_id': 'st-1',
+      'title': g.$2,
+      'kind': g.$3,
+      'horizon': g.$4,
+      'criteria': g.$5,
+      'target_count': g.$6,
+      'start_date': day(now.add(Duration(days: g.$7))),
+      'due_date': day(now.add(Duration(days: g.$8))),
+      'status': g.$4 == 'future' ? 'planned' : 'in_progress',
+      'sort_order': i,
+    });
+  }
+  store.put('strategy_progress', {
+    'id': 'sp-1',
+    'goal_id': 'g-4',
+    'source': 'manual',
+    'summary': 'استبدال راوتر الفرع الرئيسي',
+    'amount': 35,
+    'occurred_at': now.subtract(const Duration(days: 30)).toUtc().toIso8601String(),
+  });
+  final lessons = [
+    ('l-1', 'استخدام البريد الإلكتروني والتقويم', 'basic', 30),
+    ('l-2', 'كلمات المرور الآمنة ورسائل التصيّد', 'basic', 20),
+    ('l-3', 'حفظ الملفات على المساحة المشتركة', 'intermediate', 30),
+    ('l-4', 'أساسيات نظام Odoo للمبيعات', 'intermediate', 45),
+    ('l-5', 'استكشاف أعطال الشبكة البسيطة', 'advanced', 40),
+  ];
+  for (final (i, l) in lessons.indexed) {
+    store.put('training_lessons', {'id': l.$1, 'title': l.$2, 'level': l.$3, 'duration_minutes': l.$4, 'required': true, 'sort_order': i});
+  }
+  if (emps.length > 2) {
+    for (final (i, r) in [(emps[0]['id'], 'l-1'), (emps[0]['id'], 'l-2'), (emps[1]['id'], 'l-3')].indexed) {
+      store.put('employee_training', {
+        'id': 'tr-$i',
+        'employee_id': r.$1,
+        'lesson_id': r.$2,
+        'completed_at': now.subtract(Duration(days: 20 - i)).toUtc().toIso8601String(),
+      });
+    }
+  }
+}

@@ -24,6 +24,8 @@ import 'package:it_ops_hub/features/procurement/inquiry.dart';
 import 'package:it_ops_hub/features/procurement/payment_request.dart';
 import 'package:it_ops_hub/features/procurement/vendor.dart';
 import 'package:it_ops_hub/features/reports/data_io.dart';
+import 'package:it_ops_hub/features/strategy/application.dart';
+import 'package:it_ops_hub/features/strategy/domain.dart';
 import 'package:it_ops_hub/features/tickets/application.dart';
 import 'package:it_ops_hub/features/tickets/domain.dart';
 
@@ -689,6 +691,99 @@ void main() {
     await as('m');
     expect(await a.revealAccountPassword(mail), 'mail-1');
     expect(c.read(accountsRepo).byId(mail.id)!.since, DateTime(2025, 3, 1));
+  });
+
+  test('strategy: plans linked to upgrades and training automatically, for the manager only', () async {
+    final store = SqliteLocalStore.memory();
+    loadSampleData(store);
+    final auth = LocalAuthService(store);
+    await auth.createUser(name: 'm', role: AppRole.itManager, pin: '1234');
+    await auth.createUser(name: 's', role: AppRole.itSpecialist, pin: '1234');
+    final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+    Future<void> as(String name) =>
+        c.read(sessionProvider.notifier).signIn(auth.users.firstWhere((u) => u['name'] == name)['id'] as String, '1234');
+    final a = c.read(strategyActionsProvider);
+
+    await as('s');
+    await expectLater(a.saveStrategy(Strategy(id: newId(), title: 'x')), throwsA(isA<AccessDenied>()));
+
+    await as('m');
+    final st = Strategy(id: newId(), title: 'تحديث الأجهزة', start: DateTime(2020), end: DateTime.now().add(const Duration(days: 30)));
+    await a.saveStrategy(st);
+    final goal = StrategyGoal(
+      id: newId(),
+      strategyId: st.id,
+      title: 'ترقية اللابتوبات',
+      kind: GoalKind.deviceUpgrade,
+      deviceType: 'computer',
+      target: 4,
+    );
+    await a.saveGoal(goal);
+    final laptop = c.read(devicesRepo).list().firstWhere((d) => d.type == DeviceType.computer);
+    final printer = c.read(devicesRepo).list().firstWhere((d) => d.type != DeviceType.computer);
+    for (final d in [laptop, printer]) {
+      c
+          .read(assetEventsRepo)
+          .save(
+            AssetEvent(
+              id: newId(),
+              assetId: d.id,
+              type: AssetEventType.upgraded,
+              summary: 'ترقية الرام',
+              branch: d.branch,
+              at: DateTime.now(),
+            ),
+          );
+    }
+    expect(await a.syncAutoProgress(), 1); // only the laptop matches
+    expect(await a.syncAutoProgress(), 0); // linked once
+    final data = StrategyData(
+      strategies: c.read(strategiesRepo).list(),
+      goals: c.read(goalsRepo).list(),
+      entries: c.read(progressRepo).list(),
+      lessons: c.read(lessonsRepo).list(),
+      records: c.read(trainingRepo).list(),
+      devices: c.read(devicesRepo).list(),
+      employees: c.read(employeesRepo).list(),
+      events: c.read(assetEventsRepo).list(),
+    );
+    final g = c.read(goalsRepo).byId(goal.id)!;
+    expect(data.progress(g).done, 1);
+    expect(data.progress(g).ratio, 0.25);
+    expect(g.status, GoalStatus.inProgress);
+
+    // Training: who needs it comes from the employee's technical literacy.
+    final basic = TrainingLesson(id: newId(), title: 'أساسيات البريد');
+    final adv = TrainingLesson(id: newId(), title: 'أعطال الشبكة', level: LessonLevel.advanced);
+    await a.saveLesson(basic);
+    await a.saveLesson(adv);
+    expect(LessonLevel.basic.neededBy(Literacy.good), isFalse);
+    expect(LessonLevel.advanced.neededBy(Literacy.veryGood), isTrue);
+    expect(LessonLevel.advanced.neededBy(Literacy.excellent), isFalse);
+    final emp = c.read(employeesRepo).list().first;
+    await c.read(employeeActionsProvider).updateLiteracy(emp, Literacy.weak);
+    final tg = StrategyGoal(id: newId(), strategyId: st.id, title: 'تدريب', kind: GoalKind.training, target: 2);
+    await a.saveGoal(tg);
+    await as('s'); // IT staff record the lessons they teach
+    await a.recordTraining(emp.id, basic);
+    await expectLater(a.saveLesson(TrainingLesson(id: newId(), title: 'x')), throwsA(isA<AccessDenied>()));
+    await as('m');
+    await a.syncAutoProgress();
+    expect(c.read(progressRepo).list().where((e) => e.goalId == tg.id && e.auto).length, 1);
+    final d2 = StrategyData(
+      strategies: c.read(strategiesRepo).list(),
+      goals: c.read(goalsRepo).list(),
+      entries: c.read(progressRepo).list(),
+      lessons: c.read(lessonsRepo).list(),
+      records: c.read(trainingRepo).list(),
+      devices: c.read(devicesRepo).list(),
+      employees: c.read(employeesRepo).list(),
+      events: c.read(assetEventsRepo).list(),
+    );
+    final need = d2.needingTraining();
+    expect(need.first.$1.literacy, Literacy.weak);
+    final mine = need.firstWhere((x) => x.$1.id == emp.id).$2;
+    expect(mine.map((l) => l.id), [adv.id]); // basic done, advanced still needed
   });
 }
 

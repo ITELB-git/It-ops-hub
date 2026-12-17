@@ -14,6 +14,7 @@ import '../tickets/tickets_page.dart' show openTicketForm;
 import '../devices/domain.dart';
 import '../licenses/domain.dart';
 import '../sims/domain.dart';
+import '../strategy/strategy_chart.dart';
 import '../tickets/domain.dart';
 
 class DashboardPage extends ConsumerWidget {
@@ -97,6 +98,7 @@ class DashboardPage extends ConsumerWidget {
           },
         ),
         const SizedBox(height: 16),
+        const StrategyDashboardPanel(),
         LayoutBuilder(
           builder: (context, c) {
             final wide = c.maxWidth > 900;

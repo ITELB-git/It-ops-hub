@@ -28,6 +28,10 @@ void main() {
           fromSql[m.group(1)!] = m.group(2)!;
         }
       }
+      // Later migrations may relabel a permission (update ... when 'code' then 'label').
+      for (final m in RegExp(r"when '([a-z_]+\.[a-z_]+)'\s+then '([^']+)'").allMatches(sql)) {
+        fromSql[m.group(1)!] = m.group(2)!;
+      }
     }
     expect({for (final p in PermissionCatalog.all) p.code: p.label}, fromSql);
     for (final p in PermissionCatalog.all) {

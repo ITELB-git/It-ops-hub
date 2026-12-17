@@ -13,6 +13,7 @@ import '../devices/application.dart' show deviceSince;
 import '../devices/device_details.dart' show showDeviceDetails, sinceLabel;
 import '../devices/devices_page.dart' show confirmDelete;
 import 'accounts_section.dart';
+import '../strategy/training_section.dart';
 import '../devices/domain.dart';
 import '../sims/domain.dart';
 import '../tickets/domain.dart';
@@ -256,6 +257,7 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
               ? (s) => runAction(context, () => actions.updateLiteracy(e, s.first), success: 'تم تحديث الثقافة التقنية')
               : null,
         ),
+        ...trainingSection(context, ref, e),
       ]),
       section('سجل العهدة والنماذج', Icons.history_edu_outlined, [
         if (moves.isEmpty && docs.isEmpty) const Text('لا توجد حركات بعد', style: TextStyle(color: AppColors.muted)),

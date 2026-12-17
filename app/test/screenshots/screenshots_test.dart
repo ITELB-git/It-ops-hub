@@ -13,6 +13,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:it_ops_hub/app.dart';
+import 'package:it_ops_hub/features/strategy/application.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
 import 'package:it_ops_hub/core/org/org_data.dart';
@@ -73,6 +74,7 @@ void main() {
         auth.updateUser(id('دعم فني موقوف'), active: false);
         addSampleDeviceHistory(store, registeredBy: id('أخصائي شبكات تجريبي'));
         addSampleEmployeeFile(store, createdBy: id('أخصائي شبكات تجريبي'));
+        addSampleStrategy(store);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -80,6 +82,7 @@ void main() {
             .read(sessionProvider.notifier)
             .signIn(LocalAuthService(store).users.firstWhere((u) => u['role'] == 'it_manager')['id'] as String, '1234'),
       );
+      await tester.runAsync(() => c.read(strategyActionsProvider).syncAutoProgress());
       await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
       await tester.pumpAndSettle();
 
@@ -93,6 +96,7 @@ void main() {
         '/tickets',
         '/procurement',
         '/licenses',
+        '/strategy',
         '/sims',
         '/reports',
         '/audit',
@@ -108,6 +112,28 @@ void main() {
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }
+      // Strategy: a plan opened with its progress log, then the training tab.
+      c.read(routerProvider).go('/strategy');
+      await tester.pumpAndSettle();
+      final plan = find.text('ترقية أجهزة اللابتوب إلى 16GB');
+      if (plan.evaluate().isNotEmpty) {
+        await tester.ensureVisible(plan.first);
+        await tester.pumpAndSettle();
+        await tester.tap(plan.first);
+        await tester.pumpAndSettle();
+      }
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_strategy_plan.png'));
+      c.read(routerProvider).go('/dashboard');
+      await tester.pumpAndSettle();
+      c.read(routerProvider).go('/strategy');
+      await tester.pumpAndSettle();
+      final trainingTab = find.descendant(of: find.byType(SegmentedButton<int>), matching: find.text('تدريب الموظفين'));
+      await tester.ensureVisible(trainingTab);
+      await tester.pumpAndSettle();
+      await tester.tap(trainingTab);
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_strategy_training.png'));
+
       c.read(routerProvider).go('/employees/$emp');
       await tester.pumpAndSettle();
       final size = tester.view.physicalSize / tester.view.devicePixelRatio;

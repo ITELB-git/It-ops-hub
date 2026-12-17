@@ -10,6 +10,7 @@ import '../../features/devices/devices_page.dart';
 import '../../features/employees/employee_profile_page.dart';
 import '../../features/employees/employees_page.dart';
 import '../../features/licenses/licenses_page.dart';
+import '../../features/strategy/strategy_page.dart';
 import '../../features/procurement/procurement_page.dart';
 import '../../features/reports/reports_page.dart';
 import '../../features/settings/settings_page.dart';
@@ -57,6 +58,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/tickets', pageBuilder: (_, _) => page(const TicketsPage())),
           GoRoute(path: '/procurement', pageBuilder: (_, _) => page(const ProcurementPage())),
           GoRoute(path: '/licenses', pageBuilder: (_, _) => page(const LicensesPage())),
+          GoRoute(path: '/strategy', pageBuilder: (_, _) => page(const StrategyPage())),
           GoRoute(path: '/reports', pageBuilder: (_, _) => page(const ReportsPage())),
           GoRoute(path: '/audit', pageBuilder: (_, _) => page(const AuditPage())),
           GoRoute(path: '/team', pageBuilder: (_, _) => page(const TeamPage())),

@@ -321,3 +321,35 @@ select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111'
 select vault_authorize_reveal(:'aid');
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+\echo '== 29 strategy, plans, progress log and training'
+set role authenticated;
+\echo '   specialist cannot see or write strategies (expect ERROR)'
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+insert into strategies (title) values ('x');
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+\echo '   department scope without a department (expect ERROR)'
+insert into strategies (title, scope) values ('x','department');
+insert into strategies (id, title, scope, site_id, period_start, period_end)
+  values ('5a000000-0000-0000-0000-000000000029','تحديث أجهزة الفرع','site','a0000000-0000-0000-0000-00000000000a','2026-01-01','2026-12-31')
+  returning scope, created_by_it_id is not null as stamped;
+insert into strategy_goals (id, strategy_id, title, kind, criteria, target_count, due_date)
+  values ('5b000000-0000-0000-0000-000000000029','5a000000-0000-0000-0000-000000000029','ترقية الرام','device_upgrade',
+          '{"device_type":"computer"}',10,'2026-06-30') returning kind, target_count;
+insert into strategy_progress (goal_id, source, source_table, source_id, summary)
+  values ('5b000000-0000-0000-0000-000000000029','auto','asset_events','ae000000-0000-0000-0000-000000000027','ترقية R-1')
+  returning id as pid, by_it_id is not null as stamped \gset
+\echo '   same source linked twice (expect ERROR)'
+insert into strategy_progress (goal_id, source, source_table, source_id, summary)
+  values ('5b000000-0000-0000-0000-000000000029','auto','asset_events','ae000000-0000-0000-0000-000000000027','dup');
+\echo '   progress log is append-only'
+update strategy_progress set amount=5, summary='x' where id=:'pid' returning amount, summary;
+insert into training_lessons (id, title, level) values ('5c000000-0000-0000-0000-000000000029','أساسيات البريد','basic') returning level;
+\echo '   specialist reads lessons, records a completion, cannot add lessons (expect ERROR)'
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+select count(*) as lessons from training_lessons;
+insert into employee_training (employee_id, lesson_id) values ('e0000000-0000-0000-0000-000000000001','5c000000-0000-0000-0000-000000000029')
+  returning trainer_it_id is not null as stamped;
+insert into training_lessons (title) values ('x');
+select count(*) as strategies_seen from strategies;
+reset role;
+select set_config('request.jwt.claim.sub','',false);
