@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
@@ -16,6 +16,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/json.dart';
 import '../../core/widgets/common.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 /// What a device file is.
 enum DeviceFileKind {
@@ -351,18 +352,18 @@ class DeviceFilesSection extends ConsumerWidget {
                     ),
                   ),
                   if (f.sensitive)
-                    const Tooltip(
-                      message: 'حساس: للمدير ومن رفعه ومن سجّل الجهاز',
+                    Tooltip(
+                      message: tr('حساس: للمدير ومن رفعه ومن سجّل الجهاز'),
                       child: Icon(Icons.lock_outline, size: 18, color: AppColors.amber),
                     ),
                   if (canOpenDeviceFile(me, device, f)) ...[
                     IconButton(
-                      tooltip: f.isText ? 'عرض' : 'تنزيل',
+                      tooltip: tr(f.isText ? 'عرض' : 'تنزيل'),
                       icon: Icon(f.isText ? Icons.visibility_outlined : Icons.download_rounded, size: 20),
                       onPressed: () => f.isText ? _view(context, ref, f, files) : _download(context, ref, f),
                     ),
                     PopupMenuButton<String>(
-                      tooltip: 'المزيد',
+                      tooltip: tr('المزيد'),
                       onSelected: (v) async {
                         final a = ref.read(deviceFileActionsProvider);
                         switch (v) {
@@ -477,7 +478,7 @@ class _TextViewState extends ConsumerState<_TextView> {
             ),
             if (widget.older.isNotEmpty)
               PopupMenuButton<DeviceFile>(
-                tooltip: 'مقارنة',
+                tooltip: tr('مقارنة'),
                 onSelected: (o) async {
                   final bytes = await runAction(context, () => ref.read(deviceFileActionsProvider).open(widget.device, o));
                   if (bytes == null) return;
@@ -557,7 +558,7 @@ class _AddFileState extends ConsumerState<_AddFile> {
       const SizedBox(height: 10),
       TextField(
         controller: _title,
-        decoration: const InputDecoration(labelText: 'العنوان (اختياري)', hintText: 'مثال: باك أب قبل تحديث النظام'),
+        decoration: InputDecoration(labelText: tr('العنوان (اختياري)'), hintText: tr('مثال: باك أب قبل تحديث النظام')),
       ),
       const SizedBox(height: 10),
       if (widget.paste)
@@ -567,7 +568,7 @@ class _AddFileState extends ConsumerState<_AddFile> {
           minLines: 6,
           textDirection: TextDirection.ltr,
           style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),
-          decoration: const InputDecoration(labelText: 'نص الإعدادات', hintText: 'الصق هنا ناتج show running-config أو export أو غيره'),
+          decoration: InputDecoration(labelText: tr('نص الإعدادات'), hintText: tr('الصق هنا ناتج show running-config أو export أو غيره')),
         )
       else
         OutlinedButton.icon(
@@ -581,7 +582,7 @@ class _AddFileState extends ConsumerState<_AddFile> {
       const SizedBox(height: 10),
       TextField(
         controller: _notes,
-        decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+        decoration: InputDecoration(labelText: tr('ملاحظات (اختياري)')),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,

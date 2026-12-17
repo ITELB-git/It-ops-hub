@@ -13,7 +13,7 @@ import 'core/storage/local_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('ar');
+  await initializeDateFormatting();
 
   // 1. Local database (always available, works offline).
   final store = await LocalStore.open();

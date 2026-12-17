@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -19,9 +19,10 @@ import 'package:printing/printing.dart';
 import '../procurement/financial_approval_fields.dart';
 import '../procurement/payment_request.dart' show PaymentSettings, money;
 import 'bills.dart';
+import '../../core/i18n/text.dart';
 
 final _fmt = intl.DateFormat('yyyy/MM/dd');
-String _monthLabel(DateTime? m) => m == null ? 'شهر غير محدد' : '${intl.DateFormat.MMMM('ar').format(m)} ${m.year}';
+String _monthLabel(DateTime? m) => m == null ? 'شهر غير محدد' : '${intl.DateFormat.MMMM(I18n.lang).format(m)} ${m.year}';
 
 /// Monthly internet and SIM bills: received (uploaded, or by WhatsApp /
 /// e-mail from a billing vendor), checked, payment requested, paid.
@@ -531,7 +532,7 @@ class _BillFormState extends ConsumerState<_BillForm> {
               child: TextField(
                 controller: _amount,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'المبلغ المستحق *'),
+                decoration: InputDecoration(labelText: tr('المبلغ المستحق *')),
               ),
             ),
             const SizedBox(width: 8),
@@ -539,7 +540,7 @@ class _BillFormState extends ConsumerState<_BillForm> {
               width: 110,
               child: TextField(
                 controller: _currency,
-                decoration: const InputDecoration(labelText: 'العملة'),
+                decoration: InputDecoration(labelText: tr('العملة')),
               ),
             ),
           ],
@@ -550,14 +551,14 @@ class _BillFormState extends ConsumerState<_BillForm> {
             Expanded(
               child: TextField(
                 controller: _account,
-                decoration: const InputDecoration(labelText: 'رقم الحساب / العقد'),
+                decoration: InputDecoration(labelText: tr('رقم الحساب / العقد')),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
                 controller: _number,
-                decoration: const InputDecoration(labelText: 'رقم الفاتورة'),
+                decoration: InputDecoration(labelText: tr('رقم الفاتورة')),
               ),
             ),
           ],
@@ -590,7 +591,7 @@ class _BillFormState extends ConsumerState<_BillForm> {
         TextField(
           controller: _notes,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'ملاحظات / سبب الاعتراض'),
+          decoration: InputDecoration(labelText: tr('ملاحظات / سبب الاعتراض')),
         ),
         const SizedBox(height: 20),
         Wrap(

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,6 +22,8 @@ import '../procurement/payment_request.dart' show PaymentSettings;
 import '../procurement/signers.dart';
 import '../procurement/vendor.dart' show normalizePhone;
 import '../team/application.dart' show OrgDomains;
+import '../../core/i18n/text.dart';
+import '../../core/i18n/language.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -63,6 +65,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       padding: const EdgeInsets.all(20),
       children: [
         const PageHeader(title: 'الإعدادات', subtitle: 'الاتصال بالخادم المركزي والمستخدمين والبيانات'),
+        section('اللغة / Language', [const LanguageSetting()]),
         section('توقيعي الإلكتروني', [const MySignatureCard()]),
         section('الخادم المركزي (المزامنة بين الويندوز والهواتف)', [
           Text(
@@ -76,13 +79,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             TextField(
               controller: _url,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'Server URL (Supabase)'),
+              decoration: InputDecoration(labelText: tr('Server URL (Supabase)')),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: _key,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'Anon key'),
+              decoration: InputDecoration(labelText: tr('Anon key')),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -212,7 +215,7 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
       children: [
         TextField(
           controller: _name,
-          decoration: const InputDecoration(labelText: 'الاسم'),
+          decoration: InputDecoration(labelText: tr('الاسم')),
         ),
         const SizedBox(height: 12),
         if (!widget.forceManager) ...[
@@ -239,14 +242,14 @@ class _NewLocalUserFormState extends ConsumerState<NewLocalUserForm> {
           controller: _pin,
           obscureText: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'الرمز السري (PIN) — 4 أرقام على الأقل'),
+          decoration: InputDecoration(labelText: tr('الرمز السري (PIN) — 4 أرقام على الأقل')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _pin2,
           obscureText: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'تأكيد الرمز'),
+          decoration: InputDecoration(labelText: tr('تأكيد الرمز')),
         ),
         const SizedBox(height: 20),
         FilledButton(
@@ -357,9 +360,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     return widget.section('إعدادات الجهة', [
       TextField(
         controller: _name,
-        decoration: const InputDecoration(
-          labelText: 'اسم الجهة (اختياري)',
-          helperText: 'يظهر في رأس نماذج الاستلام وإخلاء الطرف المطبوعة فقط',
+        decoration: InputDecoration(
+          labelText: tr('اسم الجهة (اختياري)'),
+          helperText: tr('يظهر في رأس نماذج الاستلام وإخلاء الطرف المطبوعة فقط'),
         ),
       ),
       gap,
@@ -393,14 +396,14 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         controller: _cats,
         minLines: 3,
         maxLines: 10,
-        decoration: const InputDecoration(labelText: 'تصنيفات البلاغات — سطر لكل تصنيف'),
+        decoration: InputDecoration(labelText: tr('تصنيفات البلاغات — سطر لكل تصنيف')),
       ),
       gap,
       TextField(
         controller: _sims,
         minLines: 2,
         maxLines: 6,
-        decoration: const InputDecoration(labelText: 'مشغلو الشرائح (شركات الاتصالات) — سطر لكل مشغل'),
+        decoration: InputDecoration(labelText: tr('مشغلو الشرائح (شركات الاتصالات) — سطر لكل مشغل')),
       ),
       gap,
       TextField(
@@ -408,9 +411,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         minLines: 2,
         maxLines: 6,
         textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(
-          labelText: 'الأنظمة التي تُطلب لها حسابات مستخدمين — سطر لكل نظام',
-          helperText: 'مثال: Odoo، SAP — تظهر في طلبات الموظفين عند اختيار "حساب مستخدم في نظام"',
+        decoration: InputDecoration(
+          labelText: tr('الأنظمة التي تُطلب لها حسابات مستخدمين — سطر لكل نظام'),
+          helperText: tr('مثال: Odoo، SAP — تظهر في طلبات الموظفين عند اختيار "حساب مستخدم في نظام"'),
         ),
       ),
       gap,
@@ -418,9 +421,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         controller: _companies,
         minLines: 1,
         maxLines: 6,
-        decoration: const InputDecoration(
-          labelText: 'شركات المجموعة — سطر لكل شركة (اتركه فارغاً إن كانت جهة واحدة)',
-          helperText: 'يُحدد في ملف كل موظف الشركة التي يعمل تحتها',
+        decoration: InputDecoration(
+          labelText: tr('شركات المجموعة — سطر لكل شركة (اتركه فارغاً إن كانت جهة واحدة)'),
+          helperText: tr('يُحدد في ملف كل موظف الشركة التي يعمل تحتها'),
         ),
       ),
       gap,
@@ -454,9 +457,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         controller: _accounts,
         keyboardType: TextInputType.emailAddress,
         textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(
-          labelText: 'بريد قسم الحسابات',
-          helperText: 'تُجهَّز إليه طلبات الصرف تلقائياً مع فاتورة المورد',
+        decoration: InputDecoration(
+          labelText: tr('بريد قسم الحسابات'),
+          helperText: tr('تُجهَّز إليه طلبات الصرف تلقائياً مع فاتورة المورد'),
           prefixIcon: Icon(Icons.account_balance_outlined),
         ),
       ),
@@ -465,9 +468,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         controller: _wa,
         keyboardType: TextInputType.phone,
         textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(
-          labelText: 'رقم واتساب الجهة (WhatsApp Business)',
-          helperText: 'الرقم الذي تُرسل منه استفسارات الموردين وتصل إليه ردودهم — يُربط بالخادم (انظر دليل التفعيل)',
+        decoration: InputDecoration(
+          labelText: tr('رقم واتساب الجهة (WhatsApp Business)'),
+          helperText: tr('الرقم الذي تُرسل منه استفسارات الموردين وتصل إليه ردودهم — يُربط بالخادم (انظر دليل التفعيل)'),
           prefixIcon: Icon(Icons.chat_outlined),
         ),
       ),
@@ -477,9 +480,9 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         minLines: 1,
         maxLines: 4,
         textDirection: TextDirection.ltr,
-        decoration: const InputDecoration(
-          labelText: 'نطاقات بريد الجهة — سطر لكل نطاق',
-          helperText: 'مثال: company.com — لا تُنشأ حسابات إلا لبريد من هذه النطاقات',
+        decoration: InputDecoration(
+          labelText: tr('نطاقات بريد الجهة — سطر لكل نطاق'),
+          helperText: tr('مثال: company.com — لا تُنشأ حسابات إلا لبريد من هذه النطاقات'),
         ),
       ),
       gap,

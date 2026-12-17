@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/branches.dart';
@@ -12,6 +12,7 @@ import '../employees/domain.dart';
 import 'application.dart';
 import 'bills_tab.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 class SimsPage extends ConsumerStatefulWidget {
   const SimsPage({super.key});
@@ -173,7 +174,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
                     children: [
                       Pill(s.status.label, color: s.status == SimStatus.active ? AppColors.emerald : AppColors.muted),
                       IconButton(
-                        tooltip: canToggle ? 'تبديل الحالة' : 'غير مسموح لصلاحيتك',
+                        tooltip: tr(canToggle ? 'تبديل الحالة' : 'غير مسموح لصلاحيتك'),
                         icon: Icon(Icons.swap_horiz, color: canToggle ? AppColors.navy : AppColors.border),
                         onPressed: () => runAction(context, () => ref.read(simActionsProvider).toggle(s), success: 'تم تحديث حالة الشريحة'),
                       ),
@@ -269,24 +270,24 @@ class _SimFormState extends ConsumerState<_SimForm> {
           TextFormField(
             controller: _number,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'رقم الشريحة *'),
-            validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
+            decoration: InputDecoration(labelText: tr('رقم الشريحة *')),
+            validator: (v) => (v ?? '').trim().isEmpty ? tr('مطلوب') : null,
           ),
           gap,
           TextFormField(
             controller: _iccid,
-            decoration: const InputDecoration(labelText: 'ICCID'),
+            decoration: InputDecoration(labelText: tr('ICCID')),
           ),
           gap,
           TextFormField(
             controller: _pkg,
             decoration: InputDecoration(
-              labelText: 'الباقة',
-              hintText: switch (_type) {
+              labelText: tr('الباقة'),
+              hintText: tr(switch (_type) {
                 SimType.data => 'مثال: بيانات 50GB',
                 SimType.gps => 'مثال: باقة تتبع 1GB',
                 _ => 'مثال: 500 دقيقة + 5GB',
-              },
+              }),
             ),
           ),
           gap,
@@ -296,7 +297,7 @@ class _SimFormState extends ConsumerState<_SimForm> {
                 child: TextFormField(
                   controller: _cost,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'تكلفة الباقة الشهرية'),
+                  decoration: InputDecoration(labelText: tr('تكلفة الباقة الشهرية')),
                 ),
               ),
               const SizedBox(width: 8),
@@ -304,7 +305,7 @@ class _SimFormState extends ConsumerState<_SimForm> {
                 width: 110,
                 child: TextFormField(
                   controller: _currency,
-                  decoration: const InputDecoration(labelText: 'العملة'),
+                  decoration: InputDecoration(labelText: tr('العملة')),
                 ),
               ),
             ],
@@ -327,7 +328,7 @@ class _SimFormState extends ConsumerState<_SimForm> {
           gap,
           TextFormField(
             controller: _owner,
-            decoration: const InputDecoration(labelText: 'المالك / الجهة'),
+            decoration: InputDecoration(labelText: tr('المالك / الجهة')),
           ),
           gap,
           Select<String>(

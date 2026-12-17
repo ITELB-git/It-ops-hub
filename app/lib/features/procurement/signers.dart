@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/io/files.dart';
@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'application.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 /// A stored image (signature or form scan), or a note for PDFs.
 class StoredImage extends ConsumerWidget {
@@ -102,7 +103,7 @@ class _Signers extends ConsumerWidget {
                       child: StoredImage(s.signatureKey!, height: 70),
                     ),
                   IconButton(
-                    tooltip: 'تعديل',
+                    tooltip: tr('تعديل'),
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: () => showAdaptiveForm(
                       context,
@@ -111,7 +112,7 @@ class _Signers extends ConsumerWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'حذف',
+                    tooltip: tr('حذف'),
                     icon: const Icon(Icons.delete_outline, color: AppColors.rose),
                     onPressed: () =>
                         runAction(context, () => ref.read(procurementActionsProvider).removeSigner(s), success: 'تم حذف التوقيع'),
@@ -152,12 +153,12 @@ class _SignerFormState extends ConsumerState<_SignerForm> {
       children: [
         TextField(
           controller: _name,
-          decoration: const InputDecoration(labelText: 'اسم صاحب التوقيع'),
+          decoration: InputDecoration(labelText: tr('اسم صاحب التوقيع')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'الصفة'),
+          decoration: InputDecoration(labelText: tr('الصفة')),
         ),
         const SizedBox(height: 12),
         Container(

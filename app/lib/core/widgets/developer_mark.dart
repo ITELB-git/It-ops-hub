@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../config/app_config.dart';
+import '../i18n/text.dart';
 
 /// "تطوير: محمد الحسن عمر" — the developer's mark under the app.
 class DeveloperMark extends StatelessWidget {

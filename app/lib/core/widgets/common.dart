@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../security/rbac.dart';
 import '../theme/app_theme.dart';
+import '../i18n/text.dart';
 
 bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;
 
@@ -226,7 +227,7 @@ class SearchField extends StatelessWidget {
     width: 280,
     child: TextField(
       onChanged: onChanged,
-      decoration: InputDecoration(hintText: hint, prefixIcon: const Icon(Icons.search, size: 20)),
+      decoration: InputDecoration(hintText: tr(hint), prefixIcon: const Icon(Icons.search, size: 20)),
     ),
   );
 }
@@ -261,7 +262,7 @@ class Select<T> extends StatelessWidget {
     child: DropdownButtonFormField<T>(
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(labelText: trn(label)),
       items: items.entries
           .map(
             (e) => DropdownMenuItem(

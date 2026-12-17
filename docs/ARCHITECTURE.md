@@ -79,3 +79,21 @@
 - محلياً: AES-256-GCM بمفتاح في مخزن النظام الآمن (Windows DPAPI / Android Keystore / iOS Keychain).
 - على الخادم: AES-256-GCM داخل Edge Function `vault` بمفتاح في أسرار الخادم؛ الجدول لا يُقرأ من التطبيق، والكشف فقط لمن يملك صلاحية `vault.reveal` عبر `vault_authorize_reveal()`.
 - كل كشف لكلمة مرور وكل محاولة مرفوضة تُسجَّل في سجل التدقيق.
+
+## Interface language (Arabic / English)
+
+The code is written in Arabic. English is chosen per device (login screen,
+side menu, or Settings → Language) and saved under `cfg.lang`; the whole app
+rebuilds left-to-right.
+
+- `app/i18n/en.json` maps each Arabic string, as written in the code, to
+  English. Interpolations are `{0}`, `{1}`… in the order they appear.
+- `python3 tool/gen_i18n.py` (run in `app/`) builds
+  `lib/core/i18n/en_strings.dart` and, with `--missing`, lists Arabic strings
+  that have no English yet. Run it after adding text.
+- Translation happens where text is shown: `lib/core/i18n/text.dart` replaces
+  Flutter's `Text` (files import material `hide Text`), and `tr()` wraps the
+  plain strings Flutter draws itself (`labelText`, `hintText`, `tooltip`…).
+  Stored values, comparisons and data entered by users stay as they are.
+- Printed company forms (financial approval, payment-request e-mail) stay in
+  Arabic on purpose. The employees app (staff) is still Arabic only.

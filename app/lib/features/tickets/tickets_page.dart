@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -11,6 +11,7 @@ import '../devices/domain.dart';
 import '../employees/domain.dart';
 import 'application.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 final _fmt = intl.DateFormat('yyyy/MM/dd HH:mm');
 
@@ -255,7 +256,7 @@ class _TicketRow extends ConsumerWidget {
                   const SizedBox(width: 12),
                   Expanded(flex: 5, child: meta),
                   Text(_fmt.format(t.createdAt), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                  const Icon(Icons.chevron_left, color: AppColors.muted),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
                 ],
               ),
       ),
@@ -384,7 +385,7 @@ class _TicketDetailsState extends ConsumerState<_TicketDetails> {
         TextField(
           controller: _notes,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'ملاحظات الحل'),
+          decoration: InputDecoration(labelText: tr('ملاحظات الحل')),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -524,7 +525,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
         TextField(
           controller: _desc,
           maxLines: 4,
-          decoration: const InputDecoration(labelText: 'وصف المشكلة'),
+          decoration: InputDecoration(labelText: tr('وصف المشكلة')),
         ),
         const SizedBox(height: 20),
         FilledButton(

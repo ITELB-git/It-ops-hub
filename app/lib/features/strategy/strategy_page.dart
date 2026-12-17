@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
@@ -13,6 +13,7 @@ import '../devices/domain.dart';
 import '../employees/domain.dart';
 import 'application.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 final _fmt = intl.DateFormat('yyyy/MM/dd');
 String _d(DateTime? d) => d == null ? '-' : _fmt.format(d);
@@ -150,12 +151,12 @@ class _StrategyCard extends ConsumerWidget {
           Pill(st.status.label, color: st.status.color),
           if (canWrite) ...[
             IconButton(
-              tooltip: 'تعديل',
+              tooltip: tr('تعديل'),
               icon: const Icon(Icons.edit_outlined, size: 20),
               onPressed: () => openStrategyForm(context, existing: st),
             ),
             IconButton(
-              tooltip: 'حذف',
+              tooltip: tr('حذف'),
               icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.rose),
               onPressed: () => runAction(context, () => ref.read(strategyActionsProvider).deleteStrategy(st), success: 'تم الحذف'),
             ),
@@ -339,12 +340,12 @@ class _GoalTile extends ConsumerWidget {
           TextField(
             controller: amount,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'المقدار المنجز'),
+            decoration: InputDecoration(labelText: tr('المقدار المنجز')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: note,
-            decoration: const InputDecoration(labelText: 'ما الذي تم؟'),
+            decoration: InputDecoration(labelText: tr('ما الذي تم؟')),
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -464,7 +465,7 @@ class _TrainingTab extends ConsumerWidget {
                         ActionChip(
                           avatar: Icon(canRecord ? Icons.check_circle_outline : Icons.menu_book_outlined, size: 16),
                           label: Text('${l.title} (${l.level.label})'),
-                          tooltip: canRecord ? 'تسجيل أن الموظف أتمّ الدرس' : null,
+                          tooltip: canRecord ? tr('تسجيل أن الموظف أتمّ الدرس') : null,
                           onPressed: canRecord
                               ? () => runAction(
                                   context,
@@ -570,7 +571,7 @@ Widget _dateButton(BuildContext context, String label, DateTime? value, ValueCha
         label: Text('$label: ${_d(value)}'),
       ),
     ),
-    if (value != null) IconButton(tooltip: 'مسح', onPressed: () => onChanged(null), icon: const Icon(Icons.clear)),
+    if (value != null) IconButton(tooltip: tr('مسح'), onPressed: () => onChanged(null), icon: const Icon(Icons.clear)),
   ],
 );
 
@@ -607,13 +608,13 @@ class _StrategyFormState extends ConsumerState<_StrategyForm> {
       children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'عنوان الاستراتيجية *', hintText: 'مثال: تحديث البنية التقنية 2027'),
+          decoration: InputDecoration(labelText: tr('عنوان الاستراتيجية *'), hintText: tr('مثال: تحديث البنية التقنية 2027')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _desc,
           maxLines: 3,
-          decoration: const InputDecoration(labelText: 'الهدف والوصف'),
+          decoration: InputDecoration(labelText: tr('الهدف والوصف')),
         ),
         const SizedBox(height: 12),
         const Text('لمن هذه الاستراتيجية؟', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -739,13 +740,13 @@ class _GoalFormState extends ConsumerState<_GoalForm> {
         const SizedBox(height: 12),
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'عنوان الخطة *', hintText: 'مثال: ترقية أجهزة قسم المبيعات إلى 16GB'),
+          decoration: InputDecoration(labelText: tr('عنوان الخطة *'), hintText: tr('مثال: ترقية أجهزة قسم المبيعات إلى 16GB')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _desc,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'التفاصيل'),
+          decoration: InputDecoration(labelText: tr('التفاصيل')),
         ),
         const SizedBox(height: 12),
         Select<GoalKind>(
@@ -794,13 +795,13 @@ class _GoalFormState extends ConsumerState<_GoalForm> {
           controller: _target,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: 'الهدف (عدد)',
-            helperText: switch (_kind) {
+            labelText: tr('الهدف (عدد)'),
+            helperText: tr(switch (_kind) {
               GoalKind.manual => 'اتركه فارغاً ليكون من 100',
               GoalKind.training => 'فارغ: كل الدروس التي يحتاجها موظفو النطاق',
               GoalKind.devicePurchase => 'عدد الأجهزة المطلوب شراؤها',
               _ => 'فارغ: كل الأجهزة المطابقة',
-            },
+            }),
           ),
         ),
         const SizedBox(height: 12),
@@ -876,13 +877,13 @@ class _LessonFormState extends ConsumerState<_LessonForm> {
       children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'عنوان الدرس *', hintText: 'مثال: استخدام البريد الإلكتروني وكلمات المرور الآمنة'),
+          decoration: InputDecoration(labelText: tr('عنوان الدرس *'), hintText: tr('مثال: استخدام البريد الإلكتروني وكلمات المرور الآمنة')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _content,
           maxLines: 4,
-          decoration: const InputDecoration(labelText: 'محتوى الدرس / النقاط التي يجب تلقينها'),
+          decoration: InputDecoration(labelText: tr('محتوى الدرس / النقاط التي يجب تلقينها')),
         ),
         const SizedBox(height: 12),
         SegmentedButton<LessonLevel>(
@@ -912,7 +913,7 @@ class _LessonFormState extends ConsumerState<_LessonForm> {
         TextField(
           controller: _minutes,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'المدة (دقيقة)'),
+          decoration: InputDecoration(labelText: tr('المدة (دقيقة)')),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

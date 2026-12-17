@@ -2,7 +2,7 @@ import '../../features/employees/badge_label.dart';
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,6 +16,8 @@ import '../../features/settings/branches_manager.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'app_logo.dart';
+import '../i18n/text.dart';
+import '../i18n/language.dart';
 
 class Destination {
   const Destination(this.path, this.label, this.icon, {this.badge, this.requires, this.requiresAny, this.group = 'التشغيل', this.short});
@@ -111,10 +113,11 @@ class AdaptiveShell extends ConsumerWidget {
         title: Text(current.label),
         actions: [
           IconButton(
-            tooltip: 'قراءة باركود',
+            tooltip: tr('قراءة باركود'),
             onPressed: () => showScanEmployee(context),
             icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
           ),
+          const LanguageToggle(light: true, compact: true),
           const AlertsBell(light: true),
           const _SyncIndicator(light: true),
           const _BranchMenu(light: true),
@@ -136,7 +139,7 @@ class AdaptiveShell extends ConsumerWidget {
             Builder(
               builder: (_) {
                 final d = destinations.firstWhere((x) => x.path == p);
-                return NavigationDestination(icon: _badged(ref, d), label: d.short ?? d.label);
+                return NavigationDestination(icon: _badged(ref, d), label: tr(d.short ?? d.label));
               },
             ),
         ],
@@ -250,8 +253,9 @@ class _Sidebar extends ConsumerWidget {
                             ],
                           ),
                         ),
+                        const LanguageToggle(light: true, compact: true),
                         IconButton(
-                          tooltip: 'تسجيل الخروج',
+                          tooltip: tr('تسجيل الخروج'),
                           onPressed: () => ref.read(sessionProvider.notifier).signOut(),
                           icon: const Icon(Icons.logout_rounded, color: Color(0xB3FFFFFF), size: 20),
                         ),
@@ -382,7 +386,7 @@ class _TopBar extends ConsumerWidget {
             ),
           ),
           if (sub) ...[
-            const Icon(Icons.chevron_left, color: AppColors.muted),
+            const Icon(Icons.chevron_right, color: AppColors.muted),
             const Text(
               'التفاصيل',
               style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700),
@@ -413,7 +417,7 @@ class _BranchMenu extends ConsumerWidget {
     final fg = light ? Colors.white : AppColors.navy;
     return PopupMenuButton<String>(
       enabled: !locked,
-      tooltip: 'تصفية حسب الفرع',
+      tooltip: tr('تصفية حسب الفرع'),
       onSelected: (v) => v == _manage ? showBranchesManager(context, ref) : ref.read(branchFilterProvider.notifier).set(v),
       itemBuilder: (_) => [
         for (final c in [Branches.all, ...Branches.codes]) PopupMenuItem(value: c, child: Text(Branches.label(c))),
@@ -472,7 +476,7 @@ class _SyncIndicator extends ConsumerWidget {
       SyncPhase.error => (Icons.cloud_off_rounded, AppColors.amber, 'تعذر الاتصال بالخادم، يعمل دون اتصال'),
     };
     return IconButton(
-      tooltip: tip,
+      tooltip: tr(tip),
       icon: Icon(icon, color: color),
       onPressed: s.phase == SyncPhase.standalone
           ? () => showToast(context, '${AppConfig.appName}: $tip')

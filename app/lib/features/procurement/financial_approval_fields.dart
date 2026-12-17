@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'financial_approval.dart';
 import 'payment_request.dart';
+import '../../core/i18n/text.dart';
 
 /// What the requester fills on the company form: the company, and the
 /// beneficiary account. Everything else shown here comes from the invoice.
@@ -86,10 +87,10 @@ class FinancialApprovalFields extends StatelessWidget {
           TextField(
             controller: account,
             onChanged: (_) => onChanged?.call(),
-            decoration: const InputDecoration(
-              labelText: 'رقم حساب المستفيد',
-              hintText: 'رقم الحساب – اسم البنك، أو طريقة السداد',
-              helperText: 'يُحفظ للمورد ويُعبأ تلقائياً في الطلب القادم',
+            decoration: InputDecoration(
+              labelText: tr('رقم حساب المستفيد'),
+              hintText: tr('رقم الحساب – اسم البنك، أو طريقة السداد'),
+              helperText: tr('يُحفظ للمورد ويُعبأ تلقائياً في الطلب القادم'),
             ),
           ),
           const SizedBox(height: 10),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -13,6 +13,7 @@ import '../employees/domain.dart';
 import 'application.dart';
 import 'device_details.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 class DevicesPage extends ConsumerStatefulWidget {
   const DevicesPage({super.key});
@@ -411,19 +412,19 @@ class _DevicesTable extends ConsumerWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'التفاصيل والإعدادات وبيانات الدخول',
+                              tooltip: tr('التفاصيل والإعدادات وبيانات الدخول'),
                               icon: const Icon(Icons.info_outline_rounded, size: 19),
                               onPressed: () => showDeviceDetails(context, d.id),
                             ),
                             if (canEdit)
                               IconButton(
-                                tooltip: 'تعديل',
+                                tooltip: tr('تعديل'),
                                 icon: const Icon(Icons.edit_outlined, size: 19),
                                 onPressed: () => openDeviceForm(context, existing: d),
                               ),
                             if (canDelete)
                               IconButton(
-                                tooltip: 'حذف',
+                                tooltip: tr('حذف'),
                                 icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.rose),
                                 onPressed: () async {
                                   if (await confirmDelete(context, d.model) && context.mounted) {
@@ -749,18 +750,18 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
           gap,
           TextFormField(
             controller: _brand,
-            decoration: const InputDecoration(labelText: 'الشركة المصنعة'),
+            decoration: InputDecoration(labelText: tr('الشركة المصنعة')),
           ),
           gap,
           TextFormField(
             controller: _model,
-            decoration: const InputDecoration(labelText: 'الموديل / الاسم *'),
-            validator: (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
+            decoration: InputDecoration(labelText: tr('الموديل / الاسم *')),
+            validator: (v) => (v ?? '').trim().isEmpty ? tr('مطلوب') : null,
           ),
           gap,
           TextFormField(
             controller: _serial,
-            decoration: const InputDecoration(labelText: 'الرقم التسلسلي / IMEI'),
+            decoration: InputDecoration(labelText: tr('الرقم التسلسلي / IMEI')),
           ),
           gap,
           if (DeviceType.ofCategory(_category) == DeviceType.computer) ...[
@@ -801,7 +802,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
               gap,
               TextFormField(
                 controller: _gpuModel,
-                decoration: const InputDecoration(labelText: 'نوع كرت الشاشة (مثال: RTX 3050 4GB)'),
+                decoration: InputDecoration(labelText: tr('نوع كرت الشاشة (مثال: RTX 3050 4GB)')),
               ),
             ],
             gap,
@@ -816,7 +817,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
           gap,
           TextFormField(
             controller: _location,
-            decoration: const InputDecoration(labelText: 'المكان داخل الموقع (مكتب / غرفة السيرفرات / الطابق...)'),
+            decoration: InputDecoration(labelText: tr('المكان داخل الموقع (مكتب / غرفة السيرفرات / الطابق...)')),
           ),
           gap,
           Select<String>(
@@ -908,7 +909,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             TextFormField(
               controller: _ssid,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'اسم الواي فاي (SSID) الذي أُنشئ'),
+              decoration: InputDecoration(labelText: tr('اسم الواي فاي (SSID) الذي أُنشئ')),
             ),
             gap,
           ],
@@ -916,13 +917,13 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             TextFormField(
               controller: _url,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'عنوان الدخول لصفحة الإعدادات', hintText: 'http://192.168.1.1'),
+              decoration: InputDecoration(labelText: tr('عنوان الدخول لصفحة الإعدادات'), hintText: tr('http://192.168.1.1')),
             ),
             gap,
           ] else ...[
             TextFormField(
               controller: _os,
-              decoration: const InputDecoration(labelText: 'نظام التشغيل'),
+              decoration: InputDecoration(labelText: tr('نظام التشغيل')),
             ),
             gap,
           ],
@@ -932,7 +933,7 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
               obscureText: kind.endsWith('password') && !_show.contains(kind),
               textDirection: TextDirection.ltr,
               decoration: InputDecoration(
-                labelText: widget.existing == null ? label : '$label (اتركه فارغاً للإبقاء على المحفوظ)',
+                labelText: tr(widget.existing == null ? label : '$label (اتركه فارغاً للإبقاء على المحفوظ)'),
                 suffixIcon: kind.endsWith('password')
                     ? IconButton(
                         icon: Icon(_show.contains(kind) ? Icons.visibility_off : Icons.visibility),
@@ -952,9 +953,9 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
             controller: _specs,
             minLines: 1,
             maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'مواصفات وإعدادات إضافية',
-              hintText: 'مثال: IP ثابت 192.168.1.10، المنفذ 8080، القناة 6، VLAN 20',
+            decoration: InputDecoration(
+              labelText: tr('مواصفات وإعدادات إضافية'),
+              hintText: tr('مثال: IP ثابت 192.168.1.10، المنفذ 8080، القناة 6، VLAN 20'),
             ),
           ),
           const SizedBox(height: 20),

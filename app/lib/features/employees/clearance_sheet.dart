@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
@@ -18,6 +18,7 @@ import '../custody/application.dart';
 import 'application.dart';
 import 'custody.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 /// Collects the employee's signature then prints / shares an A4 PDF form.
 void showClearanceSheet(BuildContext context, WidgetRef ref, Employee e) {

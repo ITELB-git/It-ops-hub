@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:signature/signature.dart';
 
@@ -6,6 +6,7 @@ import '../io/files.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'e_signature.dart';
+import '../i18n/text.dart';
 
 /// Holds what was signed in a [SignatureField].
 class SignatureFieldController {

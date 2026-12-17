@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -15,6 +15,7 @@ import 'inquiry.dart';
 import 'payment_request.dart';
 import 'signers.dart' show StoredImage;
 import 'vendor.dart';
+import '../../core/i18n/text.dart';
 
 final _t = intl.DateFormat('MM/dd HH:mm');
 
@@ -88,7 +89,7 @@ class _InquiriesPanelState extends ConsumerState<InquiriesPanel> {
                 controller: _text,
                 minLines: 3,
                 maxLines: 7,
-                decoration: InputDecoration(labelText: 'نص الرسالة إلى ${vendor.name} (${ltr(wa)})'),
+                decoration: InputDecoration(labelText: tr('نص الرسالة إلى ${vendor.name} (${ltr(wa)})')),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -249,7 +250,7 @@ class _InquiryCard extends ConsumerWidget {
         content: TextField(
           controller: c,
           maxLines: 3,
-          decoration: const InputDecoration(labelText: 'رد المورد (السعر، مدة التوريد...) — اختياري'),
+          decoration: InputDecoration(labelText: tr('رد المورد (السعر، مدة التوريد...) — اختياري')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -400,7 +401,7 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
                 controller: _amount,
                 onChanged: (_) => setState(() {}),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'المبلغ المطلوب صرفه'),
+                decoration: InputDecoration(labelText: tr('المبلغ المطلوب صرفه')),
               ),
             ),
             const SizedBox(width: 12),
@@ -408,7 +409,7 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
               child: TextField(
                 controller: _currency,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(labelText: 'العملة'),
+                decoration: InputDecoration(labelText: tr('العملة')),
               ),
             ),
           ],
@@ -427,7 +428,7 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
         TextField(
           controller: _notes,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'ملاحظات للحسابات (اختياري)'),
+          decoration: InputDecoration(labelText: tr('ملاحظات للحسابات (اختياري)')),
         ),
         const SizedBox(height: 8),
         const Text(

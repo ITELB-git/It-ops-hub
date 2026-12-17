@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -7,6 +7,7 @@ import '../../core/security/rbac.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 /// Read-only audit trail. Managers see every entry; other roles see their own.
 class AuditPage extends ConsumerStatefulWidget {

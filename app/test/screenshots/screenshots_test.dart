@@ -16,6 +16,8 @@ import 'package:it_ops_hub/app.dart';
 import 'package:it_ops_hub/features/strategy/application.dart';
 import 'package:it_ops_hub/core/config/org_settings.dart';
 import 'package:it_ops_hub/core/di.dart';
+import 'package:it_ops_hub/core/i18n/i18n.dart';
+import 'package:it_ops_hub/core/i18n/language.dart';
 import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/features/custody/custody_docs_page.dart';
@@ -45,6 +47,31 @@ Future<void> _loadFonts() async {
   await icons.load();
 }
 
+/// The full fictitious data set used by the screenshots.
+Future<void> _seed(SqliteLocalStore store) async {
+  loadSampleData(store);
+  addSampleCustodyDocs(store);
+  addSampleProcurement(store);
+  final auth = LocalAuthService(store);
+  await auth.createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
+  await auth.createUser(name: 'أخصائي شبكات تجريبي', role: AppRole.itSpecialist, branch: 'HQ', pin: '1234');
+  await auth.createUser(name: 'دعم فني تجريبي', role: AppRole.helpDesk, pin: '1234');
+  await auth.createUser(name: 'دعم فني موقوف', role: AppRole.helpDesk, pin: '1234');
+  String id(String n) => auth.users.firstWhere((u) => u['name'] == n)['id'] as String;
+  auth.setOverride(id('دعم فني تجريبي'), 'assets.write', true);
+  auth.setOverride(id('دعم فني تجريبي'), 'custody.write', true);
+  auth.setOverride(id('دعم فني تجريبي'), 'export.run', false);
+  auth.updateUser(id('دعم فني موقوف'), active: false);
+  addSampleDeviceHistory(store, registeredBy: id('أخصائي شبكات تجريبي'));
+  addSampleEmployeeFile(store, createdBy: id('أخصائي شبكات تجريبي'));
+  addSampleStrategy(store);
+  addSampleSimDetails(store);
+  addSampleBills(store);
+  addSampleDeviceFiles(store, by: id('أخصائي شبكات تجريبي'));
+  addSampleCards(store);
+  addSampleStaffApp(store);
+}
+
 void main() {
   FlutterSecureStorage.setMockInitialValues({});
 
@@ -58,29 +85,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       final store = SqliteLocalStore.memory();
-      await tester.runAsync(() async {
-        loadSampleData(store);
-        addSampleCustodyDocs(store);
-        addSampleProcurement(store);
-        final auth = LocalAuthService(store);
-        await auth.createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
-        await auth.createUser(name: 'أخصائي شبكات تجريبي', role: AppRole.itSpecialist, branch: 'HQ', pin: '1234');
-        await auth.createUser(name: 'دعم فني تجريبي', role: AppRole.helpDesk, pin: '1234');
-        await auth.createUser(name: 'دعم فني موقوف', role: AppRole.helpDesk, pin: '1234');
-        String id(String n) => auth.users.firstWhere((u) => u['name'] == n)['id'] as String;
-        auth.setOverride(id('دعم فني تجريبي'), 'assets.write', true);
-        auth.setOverride(id('دعم فني تجريبي'), 'custody.write', true);
-        auth.setOverride(id('دعم فني تجريبي'), 'export.run', false);
-        auth.updateUser(id('دعم فني موقوف'), active: false);
-        addSampleDeviceHistory(store, registeredBy: id('أخصائي شبكات تجريبي'));
-        addSampleEmployeeFile(store, createdBy: id('أخصائي شبكات تجريبي'));
-        addSampleStrategy(store);
-        addSampleSimDetails(store);
-        addSampleBills(store);
-        addSampleDeviceFiles(store, by: id('أخصائي شبكات تجريبي'));
-        addSampleCards(store);
-        addSampleStaffApp(store);
-      });
+      await tester.runAsync(() => _seed(store));
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
         () => c
@@ -436,6 +441,47 @@ void main() {
       expect(find.textContaining('الرمز'), findsWidgets);
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_login_error.png'));
       await mouse.removePointer();
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final entry in cases.entries) {
+    testWidgets('screenshots english ${entry.key}', (tester) async {
+      await tester.runAsync(_loadFonts);
+      await initializeDateFormatting();
+      tester.view.physicalSize = entry.value;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(() => I18n.lang = 'ar');
+
+      final store = SqliteLocalStore.memory();
+      store.setMeta(LanguageNotifier.metaKey, 'en');
+      await tester.runAsync(() => _seed(store));
+      final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+      await tester.runAsync(
+        () => c
+            .read(sessionProvider.notifier)
+            .signIn(LocalAuthService(store).users.firstWhere((u) => u['role'] == 'it_manager')['id'] as String, '1234'),
+      );
+      await tester.runAsync(() => c.read(strategyActionsProvider).syncAutoProgress());
+      await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
+      await tester.pumpAndSettle();
+      final emp = store.all('employees').firstWhere((e) => e['emp_code'] == 'EMP-03')['id'];
+      for (final p in ['/dashboard', '/devices', '/employees/$emp', '/tickets', '/procurement', '/sims', '/cards', '/settings']) {
+        c.read(routerProvider).go(p);
+        await tester.pumpAndSettle();
+        final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
+        await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/en_${entry.key}_$name.png'));
+      }
+      await tester.runAsync(() => c.read(sessionProvider.notifier).signOut());
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(find.byType(ComputerButton));
+      for (var i = 0; i < 16; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/en_${entry.key}_login.png'));
       await tester.pumpWidget(const SizedBox());
     });
   }

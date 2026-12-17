@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/org_settings.dart';
@@ -6,6 +6,7 @@ import '../../core/di.dart';
 import '../../core/org/org_data.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../../core/i18n/text.dart';
 
 /// Add, rename or remove branches. Opened from the branch menu in the top
 /// bar and from Settings. Codes are generated; people only type names.
@@ -122,13 +123,13 @@ class _BranchesFormState extends ConsumerState<_BranchesForm> {
                     controller: r.name,
                     autofocus: r.code == null,
                     decoration: InputDecoration(
-                      hintText: 'اسم الفرع، مثل: فرع الخرطوم',
-                      helperText: r.code == null ? null : 'الرمز: ${r.code}',
+                      hintText: tr('اسم الفرع، مثل: فرع الخرطوم'),
+                      helperText: trn(r.code == null ? null : 'الرمز: ${r.code}'),
                     ),
                   ),
                 ),
                 IconButton(
-                  tooltip: 'حذف الفرع',
+                  tooltip: tr('حذف الفرع'),
                   icon: const Icon(Icons.delete_outline, color: AppColors.rose),
                   onPressed: () {
                     final n = r.code == null ? 0 : _usage(r.code!);

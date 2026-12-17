@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
@@ -15,6 +15,7 @@ import '../../core/widgets/common.dart';
 import '../employees/custody.dart';
 import '../employees/domain.dart';
 import 'application.dart';
+import '../../core/i18n/text.dart';
 
 enum _Filter { open, toUpload, toRead, toVerify, toApprove, approved, rejected, all }
 
@@ -199,7 +200,7 @@ class _DocRow extends ConsumerWidget {
     final pills = <Widget>[
       if (blocking > 0 && doc.isOpen)
         Tooltip(
-          message: 'فروقات تمنع الاعتماد',
+          message: tr('فروقات تمنع الاعتماد'),
           child: Pill('$blocking فروقات', color: AppColors.rose, icon: Icons.error_outline),
         ),
       Pill(doc.status.label, color: doc.status.color),
@@ -278,7 +279,7 @@ class _DocRow extends ConsumerWidget {
                         for (final p in pills) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: p),
                         const SizedBox(width: 4),
                       ],
-                      const Icon(Icons.chevron_left, color: AppColors.muted),
+                      const Icon(Icons.chevron_right, color: AppColors.muted),
                     ],
                   ),
                 ),
@@ -947,7 +948,7 @@ class _ActionsBar extends ConsumerWidget {
           controller: c,
           autofocus: true,
           maxLines: 3,
-          decoration: const InputDecoration(hintText: 'مثال: التوقيع غير واضح، الرقم التسلسلي مختلف'),
+          decoration: InputDecoration(hintText: tr('مثال: التوقيع غير واضح، الرقم التسلسلي مختلف')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -1075,7 +1076,7 @@ class _ReadingFormState extends ConsumerState<_ReadingForm> {
             Expanded(
               child: TextField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'اسم الموظف كما في النموذج'),
+                decoration: InputDecoration(labelText: tr('اسم الموظف كما في النموذج')),
               ),
             ),
             const SizedBox(width: 8),
@@ -1083,7 +1084,7 @@ class _ReadingFormState extends ConsumerState<_ReadingForm> {
               width: 160,
               child: TextField(
                 controller: _code,
-                decoration: const InputDecoration(labelText: 'الرقم الوظيفي'),
+                decoration: InputDecoration(labelText: tr('الرقم الوظيفي')),
               ),
             ),
           ],
@@ -1103,8 +1104,9 @@ class _ReadingFormState extends ConsumerState<_ReadingForm> {
                   child: TextField(
                     controller: _serials[i],
                     decoration: InputDecoration(
-                      labelText:
-                          'الرقم التسلسلي — ${[(assets[i] as Map)['category'], (assets[i] as Map)['model']].where((x) => x != null && '$x'.isNotEmpty).join(' ')}',
+                      labelText: tr(
+                        'الرقم التسلسلي — ${[(assets[i] as Map)['category'], (assets[i] as Map)['model']].where((x) => x != null && '$x'.isNotEmpty).join(' ')}',
+                      ),
                     ),
                   ),
                 ),
@@ -1143,7 +1145,7 @@ class _ReadingFormState extends ConsumerState<_ReadingForm> {
         TextField(
           controller: _missing,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'نواقص أو ملاحظات مكتوبة على النموذج'),
+          decoration: InputDecoration(labelText: tr('نواقص أو ملاحظات مكتوبة على النموذج')),
         ),
         const SizedBox(height: 16),
         Row(

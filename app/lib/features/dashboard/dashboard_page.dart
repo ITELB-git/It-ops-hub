@@ -1,5 +1,5 @@
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
@@ -16,6 +16,7 @@ import '../licenses/domain.dart';
 import '../sims/domain.dart';
 import '../strategy/strategy_chart.dart';
 import '../tickets/domain.dart';
+import '../../core/i18n/text.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -195,7 +196,7 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
-    final date = intl.DateFormat('EEEE d MMMM y', 'ar').format(now);
+    final date = intl.DateFormat('EEEE d MMMM y', I18n.lang).format(now);
     Widget action(IconData i, String t, VoidCallback f) => OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,

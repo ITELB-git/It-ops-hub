@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +14,7 @@ import 'application.dart';
 import 'device_files.dart';
 import 'devices_page.dart' show assetStatusColor, deviceIcon, openDeviceForm;
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 final _date = intl.DateFormat('yyyy/MM/dd');
 final _dateTime = intl.DateFormat('yyyy/MM/dd HH:mm');
@@ -219,7 +220,7 @@ class _DeviceDetailsState extends ConsumerState<DeviceDetails> {
                         ),
                         if (_creds![k] != null)
                           IconButton(
-                            tooltip: 'نسخ',
+                            tooltip: tr('نسخ'),
                             icon: const Icon(Icons.copy, size: 17),
                             onPressed: () {
                               Clipboard.setData(ClipboardData(text: _creds![k]!));

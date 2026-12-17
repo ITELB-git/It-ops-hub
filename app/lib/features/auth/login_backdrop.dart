@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+
+import '../../core/i18n/text.dart';
 
 /// Lets the sign-in screen talk to the background: send pulses (on typing,
 /// errors, sign-in) and read the pointer for tilt/parallax effects.
@@ -478,12 +480,13 @@ class _TypewriterTextState extends State<TypewriterText> with SingleTickerProvid
   String _textAt(Duration e) {
     const perChar = 55, hold = 1800;
     var ms = e.inMilliseconds;
-    final cycle = [for (final p in widget.phrases) p.length * perChar * 2 + hold];
+    final phrases = [for (final p in widget.phrases) tr(p)];
+    final cycle = [for (final p in phrases) p.length * perChar * 2 + hold];
     final total = cycle.reduce((a, b) => a + b);
     ms %= total;
-    for (var i = 0; i < widget.phrases.length; i++) {
+    for (var i = 0; i < phrases.length; i++) {
       if (ms < cycle[i]) {
-        final p = widget.phrases[i];
+        final p = phrases[i];
         final typing = p.length * perChar;
         if (ms < typing) return p.substring(0, ms ~/ perChar);
         if (ms < typing + hold) return p;
@@ -669,7 +672,7 @@ class _ComputerButtonState extends State<ComputerButton> with TickerProviderStat
                     child: Transform.scale(
                       scale: scale,
                       child: Tooltip(
-                        message: _modules[i].label,
+                        message: tr(_modules[i].label),
                         child: _ModuleBadge(icon: _modules[i].icon, size: badge, glow: _hover),
                       ),
                     ),

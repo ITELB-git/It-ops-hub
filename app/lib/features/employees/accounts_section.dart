@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
@@ -13,6 +13,7 @@ import '../devices/device_details.dart' show sinceLabel;
 import '../devices/devices_page.dart' show confirmDelete;
 import 'application.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 final _d = intl.DateFormat('yyyy/MM/dd');
 
@@ -67,7 +68,7 @@ class _EmployeeAccountsSectionState extends ConsumerState<EmployeeAccountsSectio
                     const Spacer(),
                     if (canEdit)
                       IconButton(
-                        tooltip: 'تعديل',
+                        tooltip: tr('تعديل'),
                         icon: const Icon(Icons.edit_outlined, size: 18),
                         onPressed: () => openAccountForm(context, e, existing: x),
                       ),
@@ -97,7 +98,7 @@ class _EmployeeAccountsSectionState extends ConsumerState<EmployeeAccountsSectio
                     ),
                     if (_shown[x.id] != null)
                       IconButton(
-                        tooltip: 'نسخ',
+                        tooltip: tr('نسخ'),
                         icon: const Icon(Icons.copy, size: 16),
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: _shown[x.id]!));
@@ -170,7 +171,7 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
           controller: _id,
           textDirection: TextDirection.ltr,
           keyboardType: _system == EmployeeAccount.email ? TextInputType.emailAddress : TextInputType.text,
-          decoration: InputDecoration(labelText: _system == EmployeeAccount.email ? 'عنوان البريد' : 'اسم المستخدم'),
+          decoration: InputDecoration(labelText: tr(_system == EmployeeAccount.email ? 'عنوان البريد' : 'اسم المستخدم')),
         ),
         gap,
         TextField(
@@ -178,8 +179,8 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
           obscureText: !_show,
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: x == null ? 'كلمة المرور' : 'كلمة مرور جديدة (اتركها فارغة للإبقاء على المحفوظة)',
-            helperText: 'تُحفظ مشفّرة، وتظهر لمدير تقنية المعلومات ولمن سجّل الحساب فقط',
+            labelText: tr(x == null ? 'كلمة المرور' : 'كلمة مرور جديدة (اتركها فارغة للإبقاء على المحفوظة)'),
+            helperText: tr('تُحفظ مشفّرة، وتظهر لمدير تقنية المعلومات ولمن سجّل الحساب فقط'),
             suffixIcon: IconButton(
               icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
               onPressed: () => setState(() => _show = !_show),
@@ -219,7 +220,7 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
         gap,
         TextField(
           controller: _notes,
-          decoration: const InputDecoration(labelText: 'ملاحظات (الصلاحيات، الشركة في النظام...)'),
+          decoration: InputDecoration(labelText: tr('ملاحظات (الصلاحيات، الشركة في النظام...)')),
         ),
         const SizedBox(height: 20),
         Row(

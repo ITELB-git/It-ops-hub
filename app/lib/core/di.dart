@@ -22,6 +22,7 @@ import 'storage/repository.dart';
 import 'sync/audit_service.dart';
 import 'sync/sync_api.dart';
 import 'sync/sync_service.dart';
+import 'i18n/i18n.dart';
 
 // ---------------------------------------------------------------------------
 // Infrastructure (overridden in main.dart once opened)
@@ -171,7 +172,7 @@ class SyncController extends Notifier<SyncState> {
       ref.read(orgVersionProvider.notifier).bump();
       state = SyncState(
         r.errors.isEmpty ? SyncPhase.idle : SyncPhase.error,
-        message: r.errors.isEmpty ? '↑${r.pushed} ↓${r.pulled}' : 'تعذر رفع ${r.errors.length} سجل: ${r.errors.first}',
+        message: tr(r.errors.isEmpty ? '↑${r.pushed} ↓${r.pulled}' : 'تعذر رفع ${r.errors.length} سجل: ${r.errors.first}'),
         lastSync: DateTime.now(),
       );
     } catch (e) {

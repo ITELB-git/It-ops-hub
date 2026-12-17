@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../employees/domain.dart';
 import 'application.dart';
+import '../../core/i18n/text.dart';
 
 /// Lessons taken and still needed, shown under the employee's technical
 /// literacy in the employee file.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
@@ -14,6 +14,7 @@ import 'application.dart';
 import 'domain.dart';
 import 'qr_view.dart';
 import 'staff_ui.dart';
+import '../../core/i18n/text.dart';
 
 /// The manager designs the employees' app (reports, tickets and requests):
 /// its name, the company shown, logo, colours and layout, which services it
@@ -188,7 +189,7 @@ class _StaffAppPageState extends ConsumerState<StaffAppPage> {
           controller: _ctl(key, value),
           maxLines: lines,
           textDirection: ltr ? TextDirection.ltr : null,
-          decoration: InputDecoration(labelText: label, hintText: hint),
+          decoration: InputDecoration(labelText: tr(label), hintText: trn(hint)),
           onChanged: on,
         ),
       );

@@ -1,7 +1,7 @@
 import '../cards/cards_page.dart' show openIssueCard;
 import 'badge_label.dart';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' as intl;
@@ -26,6 +26,7 @@ import '../custody/custody_docs_page.dart';
 import 'clearance_sheet.dart';
 import 'domain.dart';
 import 'employees_page.dart';
+import '../../core/i18n/text.dart';
 
 class EmployeeProfilePage extends ConsumerStatefulWidget {
   const EmployeeProfilePage({super.key, required this.id});
@@ -318,7 +319,7 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
       children: [
         Row(
           children: [
-            IconButton(onPressed: () => context.go('/employees'), icon: const Icon(Icons.arrow_forward)),
+            IconButton(onPressed: () => context.go('/employees'), icon: const Icon(Icons.arrow_back)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -341,13 +342,13 @@ class _EmployeeProfilePageState extends ConsumerState<EmployeeProfilePage> {
             ),
             if (canEdit)
               IconButton(
-                tooltip: 'تعديل',
+                tooltip: tr('تعديل'),
                 onPressed: () => openEmployeeForm(context, existing: e),
                 icon: const Icon(Icons.edit),
               ),
             if (user?.can(Permission.deleteRecords) ?? false)
               IconButton(
-                tooltip: 'حذف',
+                tooltip: tr('حذف'),
                 icon: const Icon(Icons.delete_outline, color: AppColors.rose),
                 onPressed: () async {
                   if (await confirmDelete(context, e.name) && context.mounted) {
@@ -463,7 +464,7 @@ Future<void> _takeBack(BuildContext context, Employee e, {Device? device, Sim? s
       title: Text('استلام ${device?.label ?? '${sim?.providerLabel} ${sim?.number}'}'),
       content: TextField(
         controller: missing,
-        decoration: const InputDecoration(labelText: 'نواقص أو ملاحظات (اختياري)'),
+        decoration: InputDecoration(labelText: tr('نواقص أو ملاحظات (اختياري)')),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 
@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'application.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 class LicensesPage extends ConsumerWidget {
   const LicensesPage({super.key});
@@ -119,7 +120,7 @@ class LicensesPage extends ConsumerWidget {
                                 children: [
                                   if (canManage)
                                     IconButton(
-                                      tooltip: 'حذف',
+                                      tooltip: tr('حذف'),
                                       icon: const Icon(Icons.delete_outline, color: AppColors.rose),
                                       onPressed: () =>
                                           runAction(context, () => ref.read(licenseActionsProvider).delete(l), success: 'تم الحذف'),
@@ -170,12 +171,12 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
       children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'اسم الترخيص / الاشتراك *'),
+          decoration: InputDecoration(labelText: tr('اسم الترخيص / الاشتراك *')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _org,
-          decoration: const InputDecoration(labelText: 'الجهة / المورد'),
+          decoration: InputDecoration(labelText: tr('الجهة / المورد')),
         ),
         const SizedBox(height: 12),
         Select<String>(

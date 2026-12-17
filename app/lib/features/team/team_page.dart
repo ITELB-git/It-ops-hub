@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/branches.dart';
@@ -10,6 +10,7 @@ import '../../core/widgets/common.dart';
 import '../settings/settings_page.dart' show NewLocalUserForm;
 import 'application.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 /// The IT manager's screen: team members, their role, branches, account
 /// state and personal permissions.
@@ -195,7 +196,7 @@ class _MemberCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.muted),
+              const Icon(Icons.chevron_right, color: AppColors.muted),
             ],
           ),
         ),
@@ -528,7 +529,7 @@ class _InviteFormState extends ConsumerState<_InviteForm> {
       children: [
         TextField(
           controller: _name,
-          decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+          decoration: InputDecoration(labelText: tr('الاسم الكامل')),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -536,11 +537,13 @@ class _InviteFormState extends ConsumerState<_InviteForm> {
           keyboardType: TextInputType.emailAddress,
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            labelText: 'بريد الجهة',
+            labelText: tr('بريد الجهة'),
             hintText: domains.isEmpty ? 'name@company.com' : 'name@${domains.first}',
-            helperText: domains.isEmpty
-                ? 'حدد نطاقات بريد الجهة أولاً من الإعدادات ← إعدادات الجهة'
-                : 'يُقبل فقط: ${domains.map((d) => '@$d').join('، ')}',
+            helperText: tr(
+              domains.isEmpty
+                  ? 'حدد نطاقات بريد الجهة أولاً من الإعدادات ← إعدادات الجهة'
+                  : 'يُقبل فقط: ${domains.map((d) => '@$d').join('، ')}',
+            ),
           ),
         ),
         const SizedBox(height: 12),

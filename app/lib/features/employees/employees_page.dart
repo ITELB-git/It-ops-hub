@@ -1,6 +1,6 @@
 import 'badge_label.dart';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,6 +14,7 @@ import '../../core/widgets/common.dart';
 import 'application.dart';
 import 'custody.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 class EmployeesPage extends ConsumerStatefulWidget {
   const EmployeesPage({super.key});
@@ -172,7 +173,7 @@ class _EmployeeCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_left, color: AppColors.muted),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
                 ],
               ),
               const SizedBox(height: 10),
@@ -295,16 +296,18 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
           for (final k in _c.keys) ...[
             TextFormField(
               controller: _c[k],
-              decoration: InputDecoration(labelText: _labels[k]),
+              decoration: InputDecoration(labelText: trn(_labels[k])),
               minLines: k == 'notes' ? 2 : 1,
               maxLines: k == 'notes' ? 4 : 1,
               textDirection: const {'phone', 'work_phone', 'personal_phone', 'whatsapp', 'email'}.contains(k) ? TextDirection.ltr : null,
               validator: switch (k) {
-                'name' => (v) => (v ?? '').trim().isEmpty ? 'مطلوب' : null,
-                'whatsapp' => (v) => (v ?? '').trim().isEmpty || Employee.e164(v!) != null ? null : 'رقم غير صحيح، اكتبه بالصيغة الدولية',
+                'name' => (v) => (v ?? '').trim().isEmpty ? tr('مطلوب') : null,
+                'whatsapp' => (
+                  v,
+                ) => (v ?? '').trim().isEmpty || Employee.e164(v!) != null ? null : tr('رقم غير صحيح، اكتبه بالصيغة الدولية'),
                 'email' => (
                   v,
-                ) => (v ?? '').trim().isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v!.trim()) ? null : 'بريد غير صحيح',
+                ) => (v ?? '').trim().isEmpty || RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v!.trim()) ? null : tr('بريد غير صحيح'),
                 _ => null,
               },
             ),
@@ -351,9 +354,9 @@ class _EmployeeFormState extends ConsumerState<_EmployeeForm> {
           TextFormField(
             controller: _pass,
             obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'باسويرد دخول الجهاز (اختياري)',
-              helperText: 'يُحفظ مشفراً ولا يظهر إلا لمدير تقنية المعلومات',
+            decoration: InputDecoration(
+              labelText: tr('باسويرد دخول الجهاز (اختياري)'),
+              helperText: tr('يُحفظ مشفراً ولا يظهر إلا لمدير تقنية المعلومات'),
             ),
           ),
           const SizedBox(height: 20),

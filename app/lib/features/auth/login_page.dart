@@ -1,6 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,6 +15,8 @@ import '../../core/security/rbac.dart';
 import '../../core/theme/app_theme.dart';
 import '../settings/settings_page.dart' show NewLocalUserForm;
 import 'login_backdrop.dart';
+import '../../core/i18n/text.dart';
+import '../../core/i18n/language.dart';
 
 /// Interactive sign-in screen shown when the app opens.
 class LoginPage extends ConsumerStatefulWidget {
@@ -289,6 +291,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
           ),
           const Positioned(left: 0, right: 0, bottom: 6, child: IgnorePointer(child: DeveloperMark())),
+          const PositionedDirectional(top: 8, end: 8, child: SafeArea(child: LanguageToggle(light: true))),
         ],
       ),
     );
@@ -383,9 +386,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   autofillHints: const [AutofillHints.email],
                   textInputAction: TextInputAction.next,
                   onSubmitted: (_) => _secretFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    labelText: 'البريد الإلكتروني للعمل',
-                    hintText: 'name@company.com',
+                  decoration: InputDecoration(
+                    labelText: tr('البريد الإلكتروني للعمل'),
+                    hintText: tr('name@company.com'),
                     prefixIcon: Icon(Icons.alternate_email_rounded),
                   ),
                 ),
@@ -405,10 +408,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   if (_error != null) setState(() => _error = null);
                 },
                 decoration: InputDecoration(
-                  labelText: local != null ? 'الرمز السري (PIN)' : 'كلمة المرور',
+                  labelText: tr(local != null ? 'الرمز السري (PIN)' : 'كلمة المرور'),
                   prefixIcon: const Icon(Icons.key_rounded),
                   suffixIcon: IconButton(
-                    tooltip: _obscure ? 'إظهار' : 'إخفاء',
+                    tooltip: tr(_obscure ? 'إظهار' : 'إخفاء'),
                     icon: Icon(_obscure ? Icons.visibility_rounded : Icons.visibility_off_rounded),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
@@ -434,7 +437,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 DropdownButtonFormField<String>(
                   initialValue: _branch,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'الفرع', prefixIcon: Icon(Icons.location_on_outlined)),
+                  decoration: InputDecoration(labelText: tr('الفرع'), prefixIcon: Icon(Icons.location_on_outlined)),
                   items: [
                     for (final c in [Branches.all, ...Branches.codes]) DropdownMenuItem(value: c, child: Text(Branches.label(c))),
                   ],
@@ -483,7 +486,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   top: -10,
                   end: -10,
                   child: IconButton(
-                    tooltip: 'إخفاء',
+                    tooltip: tr('إخفاء'),
                     icon: const Icon(Icons.close_rounded, color: AppColors.muted),
                     onPressed: _close,
                   ),
@@ -837,7 +840,7 @@ class _SetPasswordDialogState extends State<SetPasswordDialog> {
               enabled: !_sent,
               keyboardType: TextInputType.emailAddress,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'البريد الإلكتروني للعمل'),
+              decoration: InputDecoration(labelText: tr('البريد الإلكتروني للعمل')),
             ),
             if (_sent) ...[
               const SizedBox(height: 8),
@@ -847,19 +850,19 @@ class _SetPasswordDialogState extends State<SetPasswordDialog> {
                 controller: _code,
                 keyboardType: TextInputType.number,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'الرمز المرسل إلى البريد'),
+                decoration: InputDecoration(labelText: tr('الرمز المرسل إلى البريد')),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _pass,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة'),
+                decoration: InputDecoration(labelText: tr('كلمة المرور الجديدة')),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _pass2,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور'),
+                decoration: InputDecoration(labelText: tr('تأكيد كلمة المرور')),
               ),
             ],
             if (_error != null) ...[

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
@@ -20,6 +20,7 @@ import 'inquiries_panel.dart';
 import 'inquiry.dart';
 import 'signers.dart';
 import 'vendor.dart';
+import '../../core/i18n/text.dart';
 
 final _date = intl.DateFormat('yyyy/MM/dd');
 final _money = intl.NumberFormat('#,##0.##');
@@ -287,8 +288,8 @@ class _ProcurementPageState extends ConsumerState<ProcurementPage> {
                           ),
                           if (v.whatsapp.isNotEmpty) ...[
                             const SizedBox(width: 6),
-                            const Tooltip(
-                              message: 'مربوط بواتساب',
+                            Tooltip(
+                              message: tr('مربوط بواتساب'),
                               child: Icon(Icons.chat_rounded, size: 16, color: Color(0xFF128C7E)),
                             ),
                           ],
@@ -493,7 +494,7 @@ class _RequestRow extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(flex: 4, child: meta),
                   Text(_date.format(r.createdAt), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                  const Icon(Icons.chevron_left, color: AppColors.muted),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
                 ],
               ),
       ),
@@ -589,13 +590,13 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
         const SizedBox(height: 12),
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'المطلوب', hintText: 'مثال: لابتوب للمحاسبة، شاحن، رام إضافية 8GB'),
+          decoration: InputDecoration(labelText: tr('المطلوب'), hintText: tr('مثال: لابتوب للمحاسبة، شاحن، رام إضافية 8GB')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _details,
           maxLines: 3,
-          decoration: const InputDecoration(labelText: 'التفاصيل والمبرر (اختياري)'),
+          decoration: InputDecoration(labelText: tr('التفاصيل والمبرر (اختياري)')),
         ),
         const SizedBox(height: 12),
         Row(
@@ -606,7 +607,7 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
                 controller: _qty,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: 'الكمية'),
+                decoration: InputDecoration(labelText: tr('الكمية')),
               ),
             ),
             const SizedBox(width: 12),
@@ -776,7 +777,7 @@ class _RequestDetailsState extends ConsumerState<_RequestDetails> {
             controller: _notes,
             maxLines: 2,
             decoration: InputDecoration(
-              labelText: r.documented ? 'ملاحظات القرار (إلزامية عند الرفض)' : 'ملاحظات القرار (إلزامية: الطلب غير موثق)',
+              labelText: tr(r.documented ? 'ملاحظات القرار (إلزامية عند الرفض)' : 'ملاحظات القرار (إلزامية: الطلب غير موثق)'),
             ),
           ),
           const SizedBox(height: 12),
@@ -898,7 +899,7 @@ class _RequestDetailsState extends ConsumerState<_RequestDetails> {
               controller: _action,
               maxLines: 2,
               decoration: InputDecoration(
-                labelText: r.type.isAccount ? 'ما تم تنفيذه (اسم المستخدم / البريد الذي أُنشئ...)' : 'ما تم تنفيذه (اختياري)',
+                labelText: tr(r.type.isAccount ? 'ما تم تنفيذه (اسم المستخدم / البريد الذي أُنشئ...)' : 'ما تم تنفيذه (اختياري)'),
               ),
             ),
             const SizedBox(height: 10),
@@ -1032,7 +1033,7 @@ class _PurchaseRow extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(flex: 4, child: meta),
                   total,
-                  const Icon(Icons.chevron_left, color: AppColors.muted),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
                 ],
               ),
       ),
@@ -1128,7 +1129,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
       children: [
         TextField(
           controller: _title,
-          decoration: const InputDecoration(labelText: 'عنوان أمر الشراء', hintText: 'مثال: أجهزة الموظفين الجدد — قسم المبيعات'),
+          decoration: InputDecoration(labelText: tr('عنوان أمر الشراء'), hintText: tr('مثال: أجهزة الموظفين الجدد — قسم المبيعات')),
         ),
         const SizedBox(height: 12),
         Row(
@@ -1147,7 +1148,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
             Expanded(
               child: TextField(
                 controller: _currency,
-                decoration: const InputDecoration(labelText: 'العملة'),
+                decoration: InputDecoration(labelText: tr('العملة')),
               ),
             ),
           ],
@@ -1156,7 +1157,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
           const SizedBox(height: 12),
           TextField(
             controller: _vendor,
-            decoration: const InputDecoration(labelText: 'اسم المورد (غير مسجل — اختياري)'),
+            decoration: InputDecoration(labelText: tr('اسم المورد (غير مسجل — اختياري)')),
           ),
         ],
         const SizedBox(height: 12),
@@ -1225,7 +1226,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
         TextField(
           controller: _notes,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+          decoration: InputDecoration(labelText: tr('ملاحظات (اختياري)')),
         ),
         const SizedBox(height: 20),
         Row(
@@ -1272,11 +1273,11 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
                 Expanded(
                   child: TextField(
                     controller: l.desc,
-                    decoration: InputDecoration(labelText: 'البند ${i + 1}', hintText: 'مثال: Dell Latitude 5440'),
+                    decoration: InputDecoration(labelText: tr('البند ${i + 1}'), hintText: tr('مثال: Dell Latitude 5440')),
                   ),
                 ),
                 IconButton(
-                  tooltip: 'حذف البند',
+                  tooltip: tr('حذف البند'),
                   onPressed: _lines.length == 1 ? null : () => setState(() => _lines.removeAt(i)),
                   icon: const Icon(Icons.delete_outline, color: AppColors.rose),
                 ),
@@ -1304,7 +1305,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(labelText: 'الكمية'),
+                    decoration: InputDecoration(labelText: tr('الكمية')),
                   ),
                 ),
                 SizedBox(
@@ -1314,7 +1315,7 @@ class _PurchaseFormState extends ConsumerState<_PurchaseForm> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(labelText: 'سعر الوحدة'),
+                    decoration: InputDecoration(labelText: tr('سعر الوحدة')),
                   ),
                 ),
                 if (computer) ...[
@@ -1700,7 +1701,7 @@ class _HrFormSectionState extends ConsumerState<_HrFormSection> {
             const SizedBox(height: 10),
             TextField(
               controller: _notes,
-              decoration: const InputDecoration(labelText: 'ملاحظة المطابقة (إلزامية عند عدم التطابق)'),
+              decoration: InputDecoration(labelText: tr('ملاحظة المطابقة (إلزامية عند عدم التطابق)')),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -1771,7 +1772,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
       children: [
         TextField(
           controller: _name,
-          decoration: const InputDecoration(labelText: 'الاسم التجاري للمورد'),
+          decoration: InputDecoration(labelText: tr('الاسم التجاري للمورد')),
         ),
         const SizedBox(height: 12),
         Select<String>(label: 'النشاط', width: null, value: _type, items: types, onChanged: (v) => setState(() => _type = v)),
@@ -1781,7 +1782,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
             Expanded(
               child: TextField(
                 controller: _contact,
-                decoration: const InputDecoration(labelText: 'مسؤول التواصل'),
+                decoration: InputDecoration(labelText: tr('مسؤول التواصل')),
               ),
             ),
             const SizedBox(width: 12),
@@ -1790,7 +1791,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
                 controller: _phone,
                 keyboardType: TextInputType.phone,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'الهاتف', hintText: '+249912345678'),
+                decoration: InputDecoration(labelText: tr('الهاتف'), hintText: tr('+249912345678')),
                 onChanged: (_) => setState(() {}),
               ),
             ),
@@ -1810,7 +1811,11 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
             controller: _wa,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(labelText: 'رقم الواتساب', hintText: '+249912345678', prefixIcon: Icon(Icons.chat_outlined)),
+            decoration: InputDecoration(
+              labelText: tr('رقم الواتساب'),
+              hintText: tr('+249912345678'),
+              prefixIcon: Icon(Icons.chat_outlined),
+            ),
           ),
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 6),
@@ -1823,7 +1828,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
           controller: _email,
           keyboardType: TextInputType.emailAddress,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
+          decoration: InputDecoration(labelText: tr('البريد الإلكتروني')),
         ),
         const SizedBox(height: 12),
         Select<String>(
@@ -1848,21 +1853,21 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
         const SizedBox(height: 12),
         TextField(
           controller: _account,
-          decoration: const InputDecoration(
-            labelText: 'رقم حساب المستفيد (للتصديق المالي)',
-            hintText: 'رقم الحساب – اسم البنك، أو طريقة السداد',
+          decoration: InputDecoration(
+            labelText: tr('رقم حساب المستفيد (للتصديق المالي)'),
+            hintText: tr('رقم الحساب – اسم البنك، أو طريقة السداد'),
           ),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _terms,
-          decoration: const InputDecoration(labelText: 'شروط التوريد (مدة التوريد، الضمان، الدفع)'),
+          decoration: InputDecoration(labelText: tr('شروط التوريد (مدة التوريد، الضمان، الدفع)')),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _notes,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'ملاحظات'),
+          decoration: InputDecoration(labelText: tr('ملاحظات')),
         ),
         const SizedBox(height: 20),
         Row(
@@ -2040,7 +2045,7 @@ class _ReceiveReviewState extends ConsumerState<_ReceiveReview> {
               width: 190,
               child: TextField(
                 controller: _number,
-                decoration: const InputDecoration(labelText: 'رقم الفاتورة'),
+                decoration: InputDecoration(labelText: tr('رقم الفاتورة')),
               ),
             ),
             SizedBox(
@@ -2048,7 +2053,7 @@ class _ReceiveReviewState extends ConsumerState<_ReceiveReview> {
               child: TextField(
                 controller: _total,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: 'إجمالي الفاتورة', helperText: 'أمر الشراء: ${money(p.total)}'),
+                decoration: InputDecoration(labelText: tr('إجمالي الفاتورة'), helperText: tr('أمر الشراء: ${money(p.total)}')),
               ),
             ),
             SizedBox(
@@ -2096,7 +2101,7 @@ class _ReceiveReviewState extends ConsumerState<_ReceiveReview> {
           TextField(
             controller: _notes,
             maxLines: 2,
-            decoration: const InputDecoration(labelText: 'سبب قبول الفروقات (إلزامي)'),
+            decoration: InputDecoration(labelText: tr('سبب قبول الفروقات (إلزامي)')),
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -2188,7 +2193,7 @@ class _ReceiveReviewState extends ConsumerState<_ReceiveReview> {
                     controller: _qty[li],
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: 'الكمية المستلمة'),
+                    decoration: InputDecoration(labelText: tr('الكمية المستلمة')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -2199,7 +2204,7 @@ class _ReceiveReviewState extends ConsumerState<_ReceiveReview> {
                       minLines: 1,
                       maxLines: 4,
                       textDirection: TextDirection.ltr,
-                      decoration: const InputDecoration(labelText: 'الأرقام التسلسلية (سطر لكل جهاز)'),
+                      decoration: InputDecoration(labelText: tr('الأرقام التسلسلية (سطر لكل جهاز)')),
                     ),
                   )
                 else

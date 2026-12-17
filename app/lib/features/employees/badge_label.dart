@@ -1,7 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +16,7 @@ import '../../core/di.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 /// What the QR code on an employee label carries. The employee code is also
 /// printed as a Code 128 barcode for ordinary USB / Bluetooth scanners.
@@ -265,7 +266,7 @@ class _ScanSheetState extends ConsumerState<_ScanSheet> {
           controller: _input,
           autofocus: true,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'امسح الملصق بالقارئ أو اكتب الرقم الوظيفي', prefixIcon: Icon(Icons.qr_code_2)),
+          decoration: InputDecoration(labelText: tr('امسح الملصق بالقارئ أو اكتب الرقم الوظيفي'), prefixIcon: Icon(Icons.qr_code_2)),
           onSubmitted: _open,
         ),
       if (_error != null) ...[const SizedBox(height: 8), Text(_error!, style: const TextStyle(color: AppColors.rose))],

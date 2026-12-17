@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -11,13 +11,14 @@ import '../core/security/rbac.dart';
 import '../core/storage/memory_local_store.dart';
 import '../features/strategy/application.dart';
 import 'demo_data.dart';
+import '../core/i18n/text.dart';
 
 // Demo build for looking around (web): fictitious data, no server, nothing
 // saved. Never part of the real builds (they start from lib/main.dart).
 //   flutter build web -t lib/demo/main_demo.dart --no-web-resources-cdn
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('ar');
+  await initializeDateFormatting();
 
   final store = MemoryLocalStore();
   OrgData.attach(store);

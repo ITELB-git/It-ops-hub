@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../config/app_config.dart';
 import '../theme/app_theme.dart';
+import '../i18n/text.dart';
 
 /// Network-nodes emblem with bold "IT", redrawn from the desktop edition.
 class AppLogo extends StatelessWidget {

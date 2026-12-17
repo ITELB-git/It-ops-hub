@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:pdf/pdf.dart';
@@ -12,6 +12,7 @@ import '../../core/widgets/common.dart';
 import '../employees/custody.dart';
 import 'data_io.dart';
 import 'pdf_reports.dart';
+import '../../core/i18n/text.dart';
 
 class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
@@ -148,12 +149,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'معاينة وطباعة',
+                          tooltip: tr('معاينة وطباعة'),
                           onPressed: _busy ? null : () => _pdf(r, share: false),
                           icon: const Icon(Icons.print_rounded),
                         ),
                         IconButton(
-                          tooltip: 'حفظ / مشاركة',
+                          tooltip: tr('حفظ / مشاركة'),
                           onPressed: _busy ? null : () => _pdf(r, share: true),
                           icon: const Icon(Icons.ios_share_rounded),
                         ),

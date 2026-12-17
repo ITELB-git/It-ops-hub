@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +10,7 @@ import '../procurement/domain.dart';
 import '../procurement/inquiry.dart';
 import '../licenses/domain.dart';
 import '../tickets/domain.dart';
+import '../../core/i18n/text.dart';
 
 enum AlertLevel { critical, warning, info }
 
@@ -166,7 +167,7 @@ class AlertsBell extends ConsumerWidget {
     final n = alerts.where((a) => a.level != AlertLevel.info).length;
     final icon = Icon(Icons.notifications_none_rounded, color: light ? Colors.white : AppColors.navy);
     return IconButton(
-      tooltip: 'التنبيهات',
+      tooltip: tr('التنبيهات'),
       icon: n > 0 ? Badge(label: Text('$n'), backgroundColor: AppColors.rose, child: icon) : icon,
       onPressed: () => showModalBottomSheet<void>(
         context: context,
@@ -269,7 +270,7 @@ class AlertsList extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_left, size: 18, color: AppColors.muted),
+                  const Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
                 ],
               ),
             ),

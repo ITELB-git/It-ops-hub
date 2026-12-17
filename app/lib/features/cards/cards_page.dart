@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:pdf/pdf.dart';
@@ -18,6 +18,7 @@ import '../employees/domain.dart';
 import 'application.dart';
 import 'card_pdf.dart';
 import 'domain.dart';
+import '../../core/i18n/text.dart';
 
 final _d = intl.DateFormat('yyyy/MM/dd');
 
@@ -138,7 +139,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
               SizedBox(
                 width: 260,
                 child: TextField(
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'بحث بالاسم أو الرقم'),
+                  decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: tr('بحث بالاسم أو الرقم')),
                   onChanged: (v) => setState(() => _q = v.trim()),
                 ),
               ),
@@ -248,7 +249,7 @@ class _CardRow extends ConsumerWidget {
                     label: const Text('تجديد / بدل'),
                   ),
                   PopupMenuButton<CardStatus>(
-                    tooltip: 'حالة البطاقة',
+                    tooltip: tr('حالة البطاقة'),
                     onSelected: (s) async {
                       final reason = await askText(
                         context,
@@ -306,7 +307,7 @@ Future<String?> askText(BuildContext context, {required String title, required S
       content: TextField(
         controller: c,
         autofocus: true,
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: tr(label)),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -390,7 +391,7 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
           fieldViewBuilder: (context, c, f, onSubmit) => TextField(
             controller: c,
             focusNode: f,
-            decoration: const InputDecoration(labelText: 'الموظف', prefixIcon: Icon(Icons.person_search)),
+            decoration: InputDecoration(labelText: tr('الموظف'), prefixIcon: Icon(Icons.person_search)),
           ),
         ),
         const SizedBox(height: 10),
@@ -450,7 +451,7 @@ class _IssueFormState extends ConsumerState<_IssueForm> {
         const SizedBox(height: 10),
         TextField(
           controller: _notes,
-          decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
+          decoration: InputDecoration(labelText: tr('ملاحظات (اختياري)')),
         ),
         if (_employee != null) ...[
           const SizedBox(height: 12),
@@ -657,7 +658,7 @@ class _TemplateFormState extends ConsumerState<_TemplateForm> {
             Expanded(
               child: TextField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'اسم القالب'),
+                decoration: InputDecoration(labelText: tr('اسم القالب')),
               ),
             ),
             const SizedBox(width: 10),
@@ -688,7 +689,7 @@ class _TemplateFormState extends ConsumerState<_TemplateForm> {
             Expanded(
               child: TextField(
                 controller: _title,
-                decoration: const InputDecoration(labelText: 'العنوان تحت اسم الشركة', hintText: 'بطاقة هوية وظيفية'),
+                decoration: InputDecoration(labelText: tr('العنوان تحت اسم الشركة'), hintText: tr('بطاقة هوية وظيفية')),
               ),
             ),
           ],
@@ -767,9 +768,9 @@ class _TemplateFormState extends ConsumerState<_TemplateForm> {
         TextField(
           controller: _back,
           maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'نص ظهر البطاقة (اختياري)',
-            hintText: 'هذه البطاقة ملك الشركة… في حال العثور عليها يرجى إعادتها إلى…',
+          decoration: InputDecoration(
+            labelText: tr('نص ظهر البطاقة (اختياري)'),
+            hintText: tr('هذه البطاقة ملك الشركة… في حال العثور عليها يرجى إعادتها إلى…'),
           ),
         ),
         CheckboxListTile(
