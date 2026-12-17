@@ -12,6 +12,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: write
+
 env:
   FLUTTER_VERSION: '3.50.3'
   # Optional: set these repository secrets to ship builds pre-connected to the server.
@@ -146,3 +149,24 @@ jobs:
       - run: flutter build web --release --no-web-resources-cdn -t lib/staff/main_staff.dart ${{ env.DART_DEFINES }} --output build/staff_web
       - uses: actions/upload-artifact@v4
         with: { name: staff-app-web, path: app/build/staff_web }
+
+  # A download page with direct links (GitHub → Releases): the APK for phones and
+  # the Windows installer, replaced on every build of the same version.
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' app/pubspec.yaml)
+          mkdir -p out
+          cp dist/ITMS-Android/flutter-apk/app-release.apk "out/ITMS-$v.apk"
+          cp dist/ITMS-Windows/installer/*.exe out/ 2>/dev/null || find dist/ITMS-Windows -name 'ITMS-Setup-*.exe' -exec cp {} out/ \;
+          ls -la out
+          gh release view "v$v" >/dev/null 2>&1 || gh release create "v$v" --title "ITMS $v" --notes "تصميم وتطوير: محمد الحسن عمر"
+          gh release upload "v$v" out/* --clobber
