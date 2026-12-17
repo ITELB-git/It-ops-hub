@@ -1758,6 +1758,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
       widget.existing == null || widget.existing!.whatsapp.isEmpty || widget.existing!.whatsapp == normalizePhone(widget.existing!.phone);
   late final _terms = TextEditingController(text: widget.existing?.terms);
   late final _notes = TextEditingController(text: widget.existing?.notes);
+  late String _bills = widget.existing?.billService ?? '';
 
   @override
   Widget build(BuildContext context) {
@@ -1824,6 +1825,26 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
           decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
         ),
         const SizedBox(height: 12),
+        Select<String>(
+          label: 'فواتير شهرية',
+          width: null,
+          value: _bills,
+          items: const {
+            '': 'لا يرسل فواتير شهرية',
+            'internet': 'مزود إنترنت — فاتورة شهرية',
+            'sims': 'شركة اتصالات — فاتورة الشرائح الشهرية',
+          },
+          onChanged: (v) => setState(() => _bills = v),
+        ),
+        if (_bills.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'الفاتورة التي يرسلها من رقم الواتساب أو البريد أعلاه تُسجَّل تلقائياً في صفحة الفواتير الشهرية وتُقرأ.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+            ),
+          ),
+        const SizedBox(height: 12),
         TextField(
           controller: _terms,
           decoration: const InputDecoration(labelText: 'شروط التوريد (مدة التوريد، الضمان، الدفع)'),
@@ -1861,6 +1882,7 @@ class _VendorFormState extends ConsumerState<_VendorForm> {
                   whatsapp: _sameWa ? normalizePhone(_phone.text) : _wa.text.trim(),
                   terms: _terms.text.trim(),
                   notes: _notes.text.trim(),
+                  billService: _bills,
                 );
                 final ok = await runAction(context, () async {
                   await ref.read(procurementActionsProvider).saveVendor(v);

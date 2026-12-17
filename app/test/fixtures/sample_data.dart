@@ -530,3 +530,49 @@ void addSampleSimDetails(LocalStore store) {
     store.put('sim_cards', {...s, 'sim_type': d.$1, 'package_name': d.$2, 'monthly_cost': d.$3, 'currency': 'SDG'});
   }
 }
+
+/// Monthly internet / SIM bills in every status.
+void addSampleBills(LocalStore store) {
+  final now = DateTime.now();
+  String day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  store.put('vendors', {
+    'id': 'v-isp',
+    'name': 'مزود الإنترنت التجريبي',
+    'vendor_type': 'other',
+    'email': 'billing@example.com',
+    'whatsapp': '+249900000001',
+    'bill_service': 'internet',
+  });
+  store.put('vendors', {
+    'id': 'v-tel',
+    'name': 'شركة الاتصالات التجريبية',
+    'vendor_type': 'other',
+    'whatsapp': '+249900000002',
+    'bill_service': 'sims',
+  });
+  final site = (store.all('sites')..sort((a, b) => '${a['code']}'.compareTo('${b['code']}'))).first['id'];
+  final bills = [
+    ('b-1', 'internet', 'v-isp', 0, 450000, 'received', 'whatsapp', null, 'ISP-2231'),
+    ('b-2', 'sims', 'v-tel', 0, 61200, 'checked', 'email', null, 'CORP-9081'),
+    ('b-3', 'internet', 'v-isp', -1, 450000, 'payment_requested', 'whatsapp', 'PR-${now.year}-00007', 'ISP-2231'),
+    ('b-4', 'sims', 'v-tel', -1, 58700, 'paid', 'upload', 'PR-${now.year}-00006', 'CORP-9081'),
+  ];
+  for (final b in bills) {
+    final month = DateTime(now.year, now.month + b.$4 - 1);
+    store.put('telecom_bills', {
+      'id': b.$1,
+      'service': b.$2,
+      'vendor_id': b.$3,
+      'site_id': site,
+      'period_month': day(month),
+      'amount': b.$6 == 'received' ? null : b.$5,
+      'currency': 'SDG',
+      'due_date': day(DateTime(month.year, month.month + 1, 20)),
+      'status': b.$6,
+      'source': b.$7,
+      'payment_request_number': b.$8,
+      'account_ref': b.$9,
+      'bill_number': 'INV-${month.year}${month.month.toString().padLeft(2, '0')}-${b.$1.substring(2)}',
+    });
+  }
+}

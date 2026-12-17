@@ -19,6 +19,11 @@ The `service_role` key is never placed in the app.
 | `backend/supabase/migrations/20261217000004_custody_review.sql` | Review rules for signed custody forms |
 | `backend/supabase/migrations/20261217000005_procurement.sql` | Employee requests (`it_requests`), purchase orders (`purchases`), permissions `requests.*` / `procurement.*`, lookup `business_system`, `org_settings.request_signers` |
 | `backend/supabase/migrations/20261217000006_vendor_whatsapp.sql` | `vendors.whatsapp`, `vendor_inquiries` (WhatsApp messages to vendors, replies, invoice, payment request), `org_settings.accounts_email` / `whatsapp_number`, RPC `next_payment_request_number()` |
+| `backend/supabase/migrations/20261217000007_asset_details.sql` | `assets.usage_scope` (personal / shared), `assets.created_by_it_id`, device history `asset_events`; credentials revealed to the manager and the registrant |
+| `backend/supabase/migrations/20261217000008_employee_file.sql` | Group companies (lookup `company`), work / personal phones, e-mail and Odoo/SAP accounts with their creator |
+| `backend/supabase/migrations/20261217000009_strategy.sql` | Department strategy: `strategies`, `strategy_goals`, `strategy_progress`, `training_lessons`, `employee_training` |
+| `backend/supabase/migrations/20261217000010_sim_types.sql` | SIM type `gps` |
+| `backend/supabase/migrations/20261217000011_telecom_bills.sql` | Monthly internet / SIM bills `telecom_bills`, `vendors.bill_service`, e-mail channel in `inbound_messages`, `org_settings.payment_request_template` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 
@@ -102,11 +107,17 @@ All functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE
 - `whatsapp-send` (`procurement.write`): `POST {inquiry_id}` sends the inquiry from the organization's WhatsApp Business number (Cloud API). Uses the approved template `WA_INQUIRY_TEMPLATE` when set (body parameters: vendor, item, quantity, reference), else plain text (only allowed within 24 h of the vendor's last message). Sets the inquiry to `sent` (with `wa_message_id`) or `failed` (`send_error`). Answers 501 when WhatsApp is not configured; the app then opens WhatsApp on the device (`wa.me`) and the person presses Send.
 - `whatsapp-webhook` (public, called by Meta): `GET` answers the subscription check with `WA_VERIFY_TOKEN`; `POST` checks the `X-Hub-Signature-256` with `WA_APP_SECRET`, finds the vendor by number and the inquiry (reply context or latest open one), saves images/PDFs to `signed-forms/purchases/inquiries/<id>/...`, appends to `replies`, sets the inquiry `replied` or `invoiced`, logs the message in `inbound_messages`, and moves the request from `approved` to `purchasing`. Deploy with `--no-verify-jwt`.
   Secrets: `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN` (permanent system-user token), `WA_APP_SECRET`, `WA_VERIFY_TOKEN` (any random string), `WA_INQUIRY_TEMPLATE` (template name), `WA_TEMPLATE_LANG` (default `ar`), `WA_GRAPH_VERSION` (default `v23.0`).
+  A WhatsApp image or PDF from a vendor marked as a monthly biller (`vendors.bill_service` = `internet` or `sims`) with no open inquiry becomes a bill in `telecom_bills` (source `whatsapp`) and is read.
+- `bills` (deploy with `--no-verify-jwt`; each mode checks its caller):
+  - `POST {bill_id}` (signed-in, `sims.write`): reads the bill file at `signed-forms/bills/<id>/...` with the Claude API (issuer, bill and account numbers, billed month, due date, currency, total due, itemized lines) into `telecom_bills.extracted_json` and fills the empty columns. 501 without `ANTHROPIC_API_KEY`; the app then asks for the amount by hand.
+  - E-mail intake: `POST` with header `x-intake-secret: <BILLS_INTAKE_SECRET>` and `{from, subject?, message_id?, attachments:[{filename, content_type, content_base64}]}`. When `from` is the e-mail of a monthly-biller vendor, each PDF / JPEG / PNG attachment becomes a bill (source `email`), duplicates (same SHA-256) are skipped, and the message is logged in `inbound_messages` (channel `email`). Point any inbound-mail hook at it: an Outlook / Power Automate flow "when a new e-mail arrives in the bills folder → HTTP POST", or the inbound parse of Postmark, SendGrid or Mailgun.
+  Secrets: `ANTHROPIC_API_KEY`, `EXTRACT_MODEL` (optional), `BILLS_INTAKE_SECRET` (random string).
 
 ## Storage buckets
 All three buckets are private. Access is governed by policies.
 - `signed-forms`: signed custody and clearance forms and signatures, at `clearance_docs/<doc_id>/...` (read needs `custody.read`, upload needs `custody.write`). The SHA-256 of each file is stored in `clearance_docs.signed_file_sha256`.
 - `signed-forms` also holds signed employee request forms at `requests/<request_id>/...` (read `requests.read`, upload `requests.write`) and reference signatures at `reference/signers/...` (upload `settings.manage`).
+- `signed-forms` also holds monthly bills at `bills/<bill_id>/...` (read `sims.read`, upload `sims.write`) and the organization's own payment request form at `reference/payment-request/...`.
 - `attachments`: ticket attachments.
 - `imports`: uploaded Excel/CSV files.
 

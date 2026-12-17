@@ -757,6 +757,7 @@ class ProcurementActions {
         whatsapp: wa,
         terms: v.terms,
         notes: v.notes,
+        billService: v.billService,
       );
     }
     final isNew = ref.read(vendorsRepo).byId(v.id) == null;

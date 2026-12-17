@@ -76,6 +76,7 @@ void main() {
         addSampleEmployeeFile(store, createdBy: id('أخصائي شبكات تجريبي'));
         addSampleStrategy(store);
         addSampleSimDetails(store);
+        addSampleBills(store);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -113,6 +114,13 @@ void main() {
         final name = p == '/employees/$emp' ? 'profile' : p.substring(1);
         await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_$name.png'));
       }
+      // Monthly bills inside the SIMs page.
+      c.read(routerProvider).go('/sims');
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(SegmentedButton<int>), matching: find.text('الفواتير الشهرية')));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_bills.png'));
+
       // Strategy: a plan opened with its progress log, then the training tab.
       c.read(routerProvider).go('/strategy');
       await tester.pumpAndSettle();

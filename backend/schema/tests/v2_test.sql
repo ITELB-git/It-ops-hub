@@ -357,3 +357,26 @@ select set_config('request.jwt.claim.sub','',false);
 insert into sim_cards (provider, phone_number, sim_type, package_name, monthly_cost, currency, status)
   select code, '0990000030', 'gps', 'تتبع 1GB', 1500, 'SDG', 'active' from lookups where list_code='sim_provider' limit 1
   returning sim_type, package_name, monthly_cost;
+\echo '== 31 monthly bills: checked needs an amount, payment request numbered once, paid stamped'
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+insert into telecom_bills (id, service, account_ref, site_id, period_month, source, file_sha256)
+  values ('b1000000-0000-0000-0000-000000000031','internet','ACC-77','a0000000-0000-0000-0000-00000000000a','2026-11-01','whatsapp','abc')
+  returning status, created_by_it_id is not null as stamped;
+\echo '   checked without an amount (expect ERROR)'
+update telecom_bills set status='checked' where id='b1000000-0000-0000-0000-000000000031';
+\echo '   period not on the 1st (expect ERROR)'
+update telecom_bills set period_month='2026-11-15' where id='b1000000-0000-0000-0000-000000000031';
+update telecom_bills set status='checked', amount=250000, currency='SDG' where id='b1000000-0000-0000-0000-000000000031'
+  returning status, checked_by_it_id is not null as checked_by;
+update telecom_bills set status='payment_requested', source='upload' where id='b1000000-0000-0000-0000-000000000031'
+  returning payment_request_number like 'PR-%' as numbered, payment_requested_at is not null as at, source;
+update telecom_bills set payment_request_number='X', status='paid' where id='b1000000-0000-0000-0000-000000000031'
+  returning payment_request_number like 'PR-%' as kept, paid_at is not null as paid;
+\echo '   same file twice (expect ERROR)'
+insert into telecom_bills (service, file_sha256) values ('sims','abc');
+\echo '   help desk reads bills (sims.read): 1'
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+select count(*) from telecom_bills;
+reset role;
+select set_config('request.jwt.claim.sub','',false);

@@ -6,9 +6,12 @@
 //        to, else the latest): text is appended to `replies`; an image or PDF
 //        is stored as the vendor's invoice / quotation (status "invoiced").
 //        The linked employee request moves to "purchasing".
+//        An image or PDF from a monthly biller (vendors.bill_service: internet
+//        provider, telecom company) with no open inquiry becomes a bill.
 //        Every message is also logged in inbound_messages.
 import { json, serviceClient } from "../_shared/common.ts";
 import { fromWa, waMedia, waSignatureOk } from "../_shared/whatsapp.ts";
+import { intakeBill } from "../_shared/bills.ts";
 
 const OPEN = ["sent", "replied", "available", "invoiced"];
 
@@ -54,7 +57,7 @@ async function handle(db: ReturnType<typeof serviceClient>, m: any) {
   const text: string = m.text?.body ?? m.image?.caption ?? m.document?.caption ?? "";
   const media = m.image ?? m.document;
 
-  const { data: vendor } = await db.from("vendors").select("id, name").eq("whatsapp", from).is("deleted_at", null).limit(1).maybeSingle();
+  const { data: vendor } = await db.from("vendors").select("id, name, bill_service").eq("whatsapp", from).is("deleted_at", null).limit(1).maybeSingle();
 
   // The inquiry being answered: the quoted message first, else the latest open one.
   let inquiry = null;
@@ -80,6 +83,13 @@ async function handle(db: ReturnType<typeof serviceClient>, m: any) {
     await db.storage.from("signed-forms").upload(mediaKey, file.bytes, { contentType: mime, upsert: true });
   }
 
+  // A monthly bill from an internet provider / telecom company.
+  let billId: string | null = null;
+  if (!inquiry && vendor?.bill_service && media?.id && (type === "image" || type === "document")) {
+    const file = await waMedia(media.id);
+    billId = await intakeBill(db, { vendor, bytes: file.bytes, mime: file.mime, source: "whatsapp", notes: text || undefined });
+  }
+
   await db.from("inbound_messages").upsert({
     channel: "whatsapp",
     provider_message_id: m.id,
@@ -90,7 +100,8 @@ async function handle(db: ReturnType<typeof serviceClient>, m: any) {
     raw_json: m,
     vendor_id: vendor?.id ?? null,
     inquiry_id: inquiry?.id ?? null,
-    status: inquiry ? "linked" : "received",
+    bill_id: billId,
+    status: inquiry || billId ? "linked" : "received",
     processed_at: new Date().toISOString(),
   }, { onConflict: "channel,provider_message_id", ignoreDuplicates: true });
 

@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../employees/domain.dart';
 import 'application.dart';
+import 'bills_tab.dart';
 import 'domain.dart';
 
 class SimsPage extends ConsumerStatefulWidget {
@@ -23,6 +24,7 @@ class _SimsPageState extends ConsumerState<SimsPage> {
   String _prov = 'ALL';
   String _status = 'ALL';
   String _type = 'ALL';
+  int _tab = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -50,122 +52,137 @@ class _SimsPageState extends ConsumerState<SimsPage> {
           title: 'الشرائح والاتصالات',
           subtitle: 'الشرائح: النوع (مكالمات / بيانات / GPS)، شركة الاتصالات، الباقة وتكلفتها، المالك والحالة',
           actions: [
-            if (user?.can(Permission.editAssets) ?? false)
+            if (_tab == 0 && (user?.can(Permission.editAssets) ?? false))
               FilledButton.icon(onPressed: () => _openForm(context), icon: const Icon(Icons.add), label: const Text('إضافة شريحة')),
           ],
         ),
-        KpiRow([
-          KpiCard(
-            label: 'كل الشرائح',
-            value: '${all.length}',
-            icon: Icons.sim_card_outlined,
-            color: AppColors.navy,
-            onTap: () => setState(() => _status = 'ALL'),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, icon: Icon(Icons.sim_card_outlined), label: Text('الشرائح')),
+              ButtonSegment(value: 1, icon: Icon(Icons.receipt_long_outlined), label: Text('الفواتير الشهرية')),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (v) => setState(() => _tab = v.first),
           ),
-          KpiCard(
-            label: 'نشطة',
-            value: '${all.where((s) => s.status == SimStatus.active).length}',
-            icon: Icons.signal_cellular_alt,
-            color: AppColors.emerald,
-            onTap: () => setState(() => _status = SimStatus.active.db),
-          ),
-          KpiCard(
-            label: 'احتياط بالمخزن',
-            value: '${all.where((s) => s.status == SimStatus.inactive).length}',
-            icon: Icons.inventory_2_outlined,
-            color: AppColors.sky,
-            onTap: () => setState(() => _status = SimStatus.inactive.db),
-          ),
-          KpiCard(
-            label: 'موقوفة أو مفقودة',
-            value: '${all.where((s) => s.status == SimStatus.suspended || s.status == SimStatus.lost).length}',
-            icon: Icons.signal_cellular_off,
-            color: AppColors.rose,
-          ),
-        ]),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            SearchField(hint: 'بحث بالرقم أو ICCID أو المالك', onChanged: (v) => setState(() => _q = v)),
-            Select<String>(
-              value: _prov,
-              items: {'ALL': 'جميع الشبكات', ...OrgSettings.simProviders},
-              onChanged: (v) => setState(() => _prov = v),
-            ),
-            Select<String>(
-              value: _status,
-              items: {'ALL': 'جميع الحالات', for (final s in SimStatus.values) s.db: s.label},
-              onChanged: (v) => setState(() => _status = v),
-            ),
-            Select<String>(
-              value: _type,
-              items: {'ALL': 'كل الأنواع', for (final t in SimType.values) t.db: t.label},
-              onChanged: (v) => setState(() => _type = v),
-            ),
-          ],
         ),
         const SizedBox(height: 16),
-        if (list.isEmpty) const EmptyState('لا توجد شرائح مطابقة'),
-        for (final s in list)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: ListTile(
-                onTap: (user?.can(Permission.editAssets) ?? false) ? () => _openForm(context, s) : null,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                leading: CircleAvatar(
-                  backgroundColor: _providerColor(s.provider).withValues(alpha: 0.15),
-                  child: Text(
-                    s.providerLabel.characters.first,
-                    style: TextStyle(fontWeight: FontWeight.w800, color: _providerColor(s.provider)),
+        if (_tab == 1) const BillsView(),
+        if (_tab == 0) ...[
+          KpiRow([
+            KpiCard(
+              label: 'كل الشرائح',
+              value: '${all.length}',
+              icon: Icons.sim_card_outlined,
+              color: AppColors.navy,
+              onTap: () => setState(() => _status = 'ALL'),
+            ),
+            KpiCard(
+              label: 'نشطة',
+              value: '${all.where((s) => s.status == SimStatus.active).length}',
+              icon: Icons.signal_cellular_alt,
+              color: AppColors.emerald,
+              onTap: () => setState(() => _status = SimStatus.active.db),
+            ),
+            KpiCard(
+              label: 'احتياط بالمخزن',
+              value: '${all.where((s) => s.status == SimStatus.inactive).length}',
+              icon: Icons.inventory_2_outlined,
+              color: AppColors.sky,
+              onTap: () => setState(() => _status = SimStatus.inactive.db),
+            ),
+            KpiCard(
+              label: 'موقوفة أو مفقودة',
+              value: '${all.where((s) => s.status == SimStatus.suspended || s.status == SimStatus.lost).length}',
+              icon: Icons.signal_cellular_off,
+              color: AppColors.rose,
+            ),
+          ]),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              SearchField(hint: 'بحث بالرقم أو ICCID أو المالك', onChanged: (v) => setState(() => _q = v)),
+              Select<String>(
+                value: _prov,
+                items: {'ALL': 'جميع الشبكات', ...OrgSettings.simProviders},
+                onChanged: (v) => setState(() => _prov = v),
+              ),
+              Select<String>(
+                value: _status,
+                items: {'ALL': 'جميع الحالات', for (final s in SimStatus.values) s.db: s.label},
+                onChanged: (v) => setState(() => _status = v),
+              ),
+              Select<String>(
+                value: _type,
+                items: {'ALL': 'كل الأنواع', for (final t in SimType.values) t.db: t.label},
+                onChanged: (v) => setState(() => _type = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (list.isEmpty) const EmptyState('لا توجد شرائح مطابقة'),
+          for (final s in list)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Card(
+                child: ListTile(
+                  onTap: (user?.can(Permission.editAssets) ?? false) ? () => _openForm(context, s) : null,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: CircleAvatar(
+                    backgroundColor: _providerColor(s.provider).withValues(alpha: 0.15),
+                    child: Text(
+                      s.providerLabel.characters.first,
+                      style: TextStyle(fontWeight: FontWeight.w800, color: _providerColor(s.provider)),
+                    ),
                   ),
-                ),
-                title: Text(
-                  '\u2066${s.number}\u2069',
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        Pill(s.type.label, color: simTypeColor(s.type), icon: simTypeIcon(s.type)),
-                        Pill(s.providerLabel, color: _providerColor(s.provider)),
-                        if (s.package.isNotEmpty) Pill('الباقة: ${s.package}', color: AppColors.violet),
-                        if (s.monthlyCost != null)
-                          Pill('\u2066${_money(s.monthlyCost!)} ${s.currency}\u2069 شهرياً', color: AppColors.amber),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        if (s.owner.isNotEmpty) 'المالك: ${s.owner}',
-                        Branches.label(s.branch),
-                        if (s.iccid.isNotEmpty) 'ICCID: \u2066${s.iccid}\u2069',
-                      ].join(' • '),
-                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
-                    ),
-                  ],
-                ),
-                trailing: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  children: [
-                    Pill(s.status.label, color: s.status == SimStatus.active ? AppColors.emerald : AppColors.muted),
-                    IconButton(
-                      tooltip: canToggle ? 'تبديل الحالة' : 'غير مسموح لصلاحيتك',
-                      icon: Icon(Icons.swap_horiz, color: canToggle ? AppColors.navy : AppColors.border),
-                      onPressed: () => runAction(context, () => ref.read(simActionsProvider).toggle(s), success: 'تم تحديث حالة الشريحة'),
-                    ),
-                  ],
+                  title: Text(
+                    '\u2066${s.number}\u2069',
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          Pill(s.type.label, color: simTypeColor(s.type), icon: simTypeIcon(s.type)),
+                          Pill(s.providerLabel, color: _providerColor(s.provider)),
+                          if (s.package.isNotEmpty) Pill('الباقة: ${s.package}', color: AppColors.violet),
+                          if (s.monthlyCost != null)
+                            Pill('\u2066${_money(s.monthlyCost!)} ${s.currency}\u2069 شهرياً', color: AppColors.amber),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if (s.owner.isNotEmpty) 'المالك: ${s.owner}',
+                          Branches.label(s.branch),
+                          if (s.iccid.isNotEmpty) 'ICCID: \u2066${s.iccid}\u2069',
+                        ].join(' • '),
+                        style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                  trailing: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Pill(s.status.label, color: s.status == SimStatus.active ? AppColors.emerald : AppColors.muted),
+                      IconButton(
+                        tooltip: canToggle ? 'تبديل الحالة' : 'غير مسموح لصلاحيتك',
+                        icon: Icon(Icons.swap_horiz, color: canToggle ? AppColors.navy : AppColors.border),
+                        onPressed: () => runAction(context, () => ref.read(simActionsProvider).toggle(s), success: 'تم تحديث حالة الشريحة'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+        ],
       ],
     );
   }

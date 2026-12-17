@@ -24,6 +24,7 @@ import 'package:it_ops_hub/features/procurement/inquiry.dart';
 import 'package:it_ops_hub/features/procurement/payment_request.dart';
 import 'package:it_ops_hub/features/procurement/vendor.dart';
 import 'package:it_ops_hub/features/reports/data_io.dart';
+import 'package:it_ops_hub/features/sims/bills.dart';
 import 'package:it_ops_hub/features/strategy/application.dart';
 import 'package:it_ops_hub/features/strategy/domain.dart';
 import 'package:it_ops_hub/features/tickets/application.dart';
@@ -816,6 +817,68 @@ void main() {
     expect(need.first.$1.literacy, Literacy.weak);
     final mine = need.firstWhere((x) => x.$1.id == emp.id).$2;
     expect(mine.map((l) => l.id), [adv.id]); // basic done, advanced still needed
+  });
+
+  test('monthly bills: upload, check, payment request e-mailed to accounting, paid', () async {
+    final store = SqliteLocalStore.memory();
+    loadSampleData(store);
+    final auth = LocalAuthService(store);
+    await auth.createUser(name: 'm', role: AppRole.itManager, pin: '1234');
+    await auth.createUser(name: 'h', role: AppRole.helpDesk, pin: '1234');
+    final drafts = <EmailDraft>[];
+    final c = ProviderContainer(
+      overrides: [storeProvider.overrideWithValue(store), emailDraftOpenerProvider.overrideWithValue((d) async => drafts.add(d))],
+    );
+    Future<void> as(String name) =>
+        c.read(sessionProvider.notifier).signIn(auth.users.firstWhere((u) => u['name'] == name)['id'] as String, '1234');
+    final a = c.read(billActionsProvider);
+    final png = base64Decode(_png1x1);
+
+    await as('h');
+    await expectLater(a.upload(fileName: 'b.png', bytes: png), throwsA(isA<AccessDenied>()));
+
+    await as('m');
+    final isp = Vendor(id: newId(), name: 'مزود الإنترنت التجريبي', email: 'billing@example.com', billService: 'internet');
+    await c.read(procurementActionsProvider).saveVendor(isp);
+    expect(c.read(vendorsRepo).byId(isp.id)!.billService, 'internet');
+    var b = await a.upload(fileName: 'bill.png', bytes: png, service: BillService.internet, vendorId: isp.id);
+    expect(b.status, BillStatus.received);
+    expect(b.issuer, 'مزود الإنترنت التجريبي');
+    await expectLater(a.upload(fileName: 'again.png', bytes: png), throwsStateError); // same file
+    expect(await a.read(b), isFalse); // standalone: typed by hand
+    await expectLater(a.check(b), throwsStateError); // no amount yet
+    await expectLater(a.requestPayment(b), throwsStateError); // not checked
+
+    b = b.withReading({
+      'total_due': 250000,
+      'currency': 'sdg',
+      'billing_month': '2026-11',
+      'account_number': 'ACC-77',
+      'due_date': '2026-12-20',
+    });
+    expect(b.amount, 250000);
+    expect(b.currency, 'SDG');
+    expect(b.month, DateTime(2026, 11));
+    b = await a.check(b);
+    expect(b.status, BillStatus.checked);
+
+    await expectLater(a.requestPayment(b), throwsStateError); // no accounts e-mail yet
+    store.setMeta(PaymentSettings.accountsKey, 'accounts@example.com');
+    final n = await a.requestPayment(b);
+    expect(n, startsWith('PR-'));
+    final saved = c.read(billsRepo).byId(b.id)!;
+    expect(saved.status, BillStatus.paymentRequested);
+    expect(saved.paymentNumber, n);
+    expect(drafts.single.to, 'accounts@example.com');
+    expect(drafts.single.subject, contains('مزود الإنترنت التجريبي'));
+    expect(drafts.single.text, contains('سداد فاتورة إنترنت'));
+    expect(drafts.single.text, contains('ACC-77'));
+    expect(drafts.single.attachments.map((x) => x.mime), containsAll(['application/pdf', 'image/png']));
+
+    // Re-opening keeps the same number.
+    expect(await a.requestPayment(saved), n);
+    await a.markPaid(c.read(billsRepo).byId(b.id)!);
+    expect(c.read(billsRepo).byId(b.id)!.status, BillStatus.paid);
   });
 }
 

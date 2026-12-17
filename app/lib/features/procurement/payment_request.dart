@@ -43,7 +43,15 @@ class PaymentRequestData {
     this.invoiceDate,
     this.notes = '',
     this.preparedBy = '',
+    this.purpose = 'مقابل مشتريات قسم تقنية المعلومات',
+    this.requestLabel = 'رقم طلب الموظف',
   });
+
+  /// What the payment is for (one line of the letter to accounting).
+  final String purpose;
+
+  /// Label of [requestCode]: the employee request, or the bill's account number.
+  final String requestLabel;
   final String number;
   final DateTime date;
   final String branch;
@@ -187,7 +195,7 @@ Future<Uint8List> buildPaymentRequestPdf(PaymentRequestData p, {Uint8List? invoi
           ),
           pw.Row(
             children: [
-              field('رقم طلب الموظف', p.requestCode),
+              field(p.requestLabel, p.requestCode),
               field('الموظف', [p.employee, p.department].where((x) => x.isNotEmpty).join(' — ')),
               field(
                 'فاتورة المورد',
@@ -279,7 +287,7 @@ EmailDraft paymentRequestEmail(PaymentRequestData p, {required String to, requir
     ('التاريخ', _d.format(p.date)),
     ('المستفيد (المورد)', p.vendorName),
     if (p.vendorPhone.isNotEmpty) ('هاتف المورد', p.vendorPhone),
-    ('رقم طلب الموظف', p.requestCode),
+    if (p.requestCode.isNotEmpty && p.requestCode != '-') (p.requestLabel, p.requestCode),
     if (p.employee.isNotEmpty) ('الموظف', [p.employee, p.department].where((x) => x.isNotEmpty).join(' — ')),
     for (final l in p.lines) ('البيان', '${l.description} × ${l.quantity}'),
     if (p.invoiceNumber.isNotEmpty) ('رقم فاتورة المورد', p.invoiceNumber),
@@ -290,8 +298,8 @@ EmailDraft paymentRequestEmail(PaymentRequestData p, {required String to, requir
   final html = StringBuffer()
     ..write('<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:14px">')
     ..write('<p>السادة/ قسم الحسابات المحترمين،</p>')
-    ..write('<p>تحية طيبة، نرفق لكم طلب صرف لصالح المورد <b>${esc(p.vendorName)}</b> مقابل مشتريات قسم تقنية المعلومات، ')
-    ..write('مع فاتورة المورد، نرجو التكرم باتخاذ اللازم.</p>')
+    ..write('<p>تحية طيبة، نرفق لكم طلب صرف لصالح <b>${esc(p.vendorName)}</b> ${esc(p.purpose)}، ')
+    ..write('مع الفاتورة، نرجو التكرم باتخاذ اللازم.</p>')
     ..write('<table cellpadding="6" style="border-collapse:collapse;border:1px solid #cbd5e1">');
   for (final (k, v) in rows) {
     html.write(
@@ -303,7 +311,7 @@ EmailDraft paymentRequestEmail(PaymentRequestData p, {required String to, requir
   );
   final text = [
     'السادة/ قسم الحسابات المحترمين،',
-    'نرفق لكم طلب صرف لصالح المورد ${p.vendorName} مقابل مشتريات قسم تقنية المعلومات، مع فاتورة المورد.',
+    'نرفق لكم طلب صرف لصالح ${p.vendorName} ${p.purpose}، مع الفاتورة.',
     '',
     for (final (k, v) in rows) '$k: $v',
     '',

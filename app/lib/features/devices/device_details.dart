@@ -176,14 +176,16 @@ class _DeviceDetailsState extends ConsumerState<DeviceDetails> {
                     width: 150,
                     child: Text('بعهدة', style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
                   ),
-                  InkWell(
-                    onTap: () {
-                      Navigator.pop(context);
-                      context.go('/employees/${holder.id}');
-                    },
-                    child: Text(
-                      [holder.name, if (holder.department.isNotEmpty) holder.department].join(' — '),
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.sky),
+                  Flexible(
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.go('/employees/${holder.id}');
+                      },
+                      child: Text(
+                        [holder.name, if (holder.department.isNotEmpty) holder.department].join(' — '),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.sky),
+                      ),
                     ),
                   ),
                 ],

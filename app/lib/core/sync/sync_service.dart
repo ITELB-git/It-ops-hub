@@ -44,6 +44,7 @@ class SyncService {
     'strategy_progress',
     'training_lessons',
     'employee_training',
+    'telecom_bills',
   ];
 
   /// Pulled but never pushed (managed on the server).

@@ -14,6 +14,7 @@ class Vendor implements Entity {
     this.whatsapp = '',
     this.terms = '',
     this.notes = '',
+    this.billService = '',
   });
 
   @override
@@ -26,6 +27,10 @@ class Vendor implements Entity {
   final String whatsapp; // E.164, e.g. +249912345678
   final String terms; // sla_terms: delivery, warranty, payment
   final String notes;
+
+  /// 'internet' or 'sims' when the vendor bills the IT department every month
+  /// (its bills arriving by WhatsApp or e-mail are registered automatically).
+  final String billService;
 
   String get typeLabel => OrgData.label('vendor_type', type);
   String get contact => [
@@ -45,6 +50,7 @@ class Vendor implements Entity {
     whatsapp: s(j, 'whatsapp'),
     terms: s(j, 'sla_terms'),
     notes: s(j, 'contract_notes'),
+    billService: s(j, 'bill_service'),
   );
 
   static String? _b(String v) => v.trim().isEmpty ? null : v.trim();
@@ -60,6 +66,7 @@ class Vendor implements Entity {
     'whatsapp': _b(whatsapp),
     'sla_terms': _b(terms),
     'contract_notes': _b(notes),
+    'bill_service': _b(billService),
   };
 }
 
