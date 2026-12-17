@@ -6,6 +6,7 @@ import '../../core/di.dart';
 import '../../core/theme/app_theme.dart';
 import '../employees/custody.dart';
 import '../employees/domain.dart';
+import '../procurement/domain.dart';
 import '../licenses/domain.dart';
 import '../tickets/domain.dart';
 
@@ -82,6 +83,50 @@ final alertsProvider = Provider<List<AppAlert>>((ref) {
   if (toCheck > 0) {
     out.add(
       AppAlert(AlertLevel.info, Icons.fact_check_outlined, '$toCheck نموذج عهدة موقّع بانتظار التحقق', 'طابقها مع المطبوع', '/custody'),
+    );
+  }
+  final me = ref.watch(sessionProvider);
+  final requests = ref.watch(requestsProvider).value ?? const <ItRequest>[];
+  final purchases = ref.watch(purchasesProvider).value ?? const <Purchase>[];
+  final newReq = requests.where((r) => r.status == RequestStatus.submitted).length;
+  if (newReq > 0 && (me?.canCode('requests.approve') ?? false)) {
+    out.add(
+      AppAlert(
+        AlertLevel.warning,
+        Icons.inbox_rounded,
+        '$newReq طلب موظف بانتظار قرارك',
+        'وافق أو ارفض من شاشة المشتريات والطلبات',
+        '/procurement',
+      ),
+    );
+  }
+  final ready = requests.where((r) => r.status == RequestStatus.ready).length;
+  if (ready > 0) {
+    out.add(
+      AppAlert(
+        AlertLevel.info,
+        Icons.local_shipping_outlined,
+        '$ready طلب وصل وبانتظار التسليم للموظف',
+        'سلّمه من شاشة المشتريات والطلبات',
+        '/procurement',
+      ),
+    );
+  }
+  final toApprovePo = purchases.where((p) => p.status == PurchaseStatus.pending).length;
+  if (toApprovePo > 0 && (me?.canCode('procurement.approve') ?? false)) {
+    out.add(
+      AppAlert(AlertLevel.warning, Icons.approval_rounded, '$toApprovePo أمر شراء بانتظار الاعتماد', 'راجعه واعتمده', '/procurement'),
+    );
+  }
+  for (final p in purchases.where((p) => p.isLate)) {
+    out.add(
+      AppAlert(
+        AlertLevel.warning,
+        Icons.alarm_rounded,
+        'أمر شراء متأخر: ${p.code}',
+        '${p.title}${p.vendor.isEmpty ? '' : ' — ${p.vendor}'}',
+        '/procurement',
+      ),
     );
   }
   out.sort((a, b) => a.level.index.compareTo(b.level.index));

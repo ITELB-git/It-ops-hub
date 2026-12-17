@@ -92,3 +92,174 @@ void addSampleCustodyDocs(LocalStore store) {
     });
   }
 }
+
+/// Fictitious employee requests and purchase orders at each step (screenshots only).
+void addSampleProcurement(LocalStore store) {
+  final emps = store.all('employees')..sort((a, b) => '${a['emp_code']}'.compareTo('${b['emp_code']}'));
+  final now = DateTime.now().toUtc();
+  String ago(int d) => now.subtract(Duration(days: d)).toIso8601String();
+  String day(int d) => now.add(Duration(days: d)).toIso8601String().substring(0, 10);
+  final y = now.year;
+  final form = base64Encode(File('test/fixtures/hr_request_form_sample.jpg').readAsBytesSync());
+  store.setMeta('file:reference/signers/hr-sample.png', base64Encode(File('test/fixtures/hr_signature_sample.png').readAsBytesSync()));
+  store.setMeta(
+    'cfg.request_signers',
+    jsonEncode([
+      {
+        'id': 'hr-sample',
+        'name': 'مدير الموارد البشرية (تجريبي)',
+        'title': 'مدير الموارد البشرية',
+        'signature_key': 'reference/signers/hr-sample.png',
+      },
+    ]),
+  );
+  store.putMany('vendors', [
+    {
+      'id': 'vd-1',
+      'name': 'شركة الحواسيب التجريبية',
+      'vendor_type': 'hardware',
+      'contact_name': 'م. سامي',
+      'phone': '0100000001',
+      'sla_terms': 'توريد خلال 7 أيام، ضمان سنة',
+    },
+    {'id': 'vd-2', 'name': 'مورد الملحقات التجريبي', 'vendor_type': 'hardware', 'phone': '0100000002', 'sla_terms': 'توريد فوري'},
+    {'id': 'vd-3', 'name': 'مورد الطابعات التجريبي', 'vendor_type': 'maintenance', 'email': 'sales@example.com'},
+  ]);
+  Map<String, dynamic> req(
+    int i,
+    String type,
+    String? cat,
+    String title,
+    String status, {
+    String prio = 'medium',
+    int qty = 1,
+    String? po,
+    String channel = 'it_app',
+    String hr = 'verified',
+    String? how,
+    String? vendor,
+    String? system,
+  }) {
+    final e = emps[i % emps.length];
+    return {
+      'id': 'rq-$i',
+      'request_number': 'REQ-$y-${(i + 1).toString().padLeft(5, '0')}',
+      'employee_id': e['id'],
+      'site_id': e['site_id'],
+      'request_type': type,
+      'item_category': cat,
+      'title': title,
+      'quantity': qty,
+      'priority': prio,
+      'status': status,
+      'source_channel': channel,
+      'purchase_id': po,
+      'target_system': system,
+      'fulfilment': how,
+      'vendor_id': vendor,
+      'hr_verification': hr,
+      if (hr != 'missing') 'hr_form_key': 'requests/rq-$i/form.jpg',
+      if (hr != 'missing') 'hr_form_mime': 'image/jpeg',
+      if (hr == 'verified') 'hr_signer': 'مدير الموارد البشرية (تجريبي)',
+      if (hr == 'rejected') 'hr_verification_notes': 'التوقيع لا يطابق التوقيع المعتمد',
+      if (status == 'rejected') 'decision_notes': 'خارج الميزانية',
+      'created_at': ago(12 - i),
+      'updated_at': ago(0),
+    };
+  }
+
+  store.putMany('it_requests', [
+    req(
+      0,
+      'new_device',
+      'laptop',
+      'لابتوب لموظف المبيعات الجديد',
+      'submitted',
+      prio: 'high',
+      channel: 'email',
+      hr: 'pending',
+      how: 'purchase',
+      vendor: 'vd-1',
+    ),
+    req(1, 'system_account', null, 'حساب مستخدم في Odoo — قسم المبيعات', 'submitted', system: 'odoo', hr: 'verified', how: 'action'),
+    req(2, 'accessory', null, 'شاحن لابتوب بديل (الأصلي تالف)', 'submitted', channel: 'whatsapp', hr: 'missing'),
+    req(3, 'upgrade', null, 'ترقية الرام إلى 16GB', 'approved', how: 'purchase', vendor: 'vd-2'),
+    req(4, 'new_device', 'laptop', 'لابتوب للمحاسبة — برنامج ثقيل', 'ordered', prio: 'high', po: 'po-2', how: 'purchase', vendor: 'vd-1'),
+    req(5, 'email_account', null, 'بريد إلكتروني لموظف جديد', 'approved', how: 'action'),
+    req(6, 'new_device', 'printer', 'طابعة للفرع', 'ready', po: 'po-3', how: 'purchase', vendor: 'vd-3'),
+    req(7, 'phone', 'phone', 'استبدال هاتف العمل (الشاشة مكسورة)', 'fulfilled', how: 'action'),
+    req(8, 'software', null, 'رخصة برنامج تصميم', 'rejected', prio: 'low', hr: 'rejected'),
+  ]);
+  for (var i = 0; i <= 8; i++) {
+    store.setMeta('file:requests/rq-$i/form.jpg', form);
+  }
+  final site = emps.first['site_id'];
+  Map<String, dynamic> po(
+    String id,
+    int n,
+    String title,
+    String vendor,
+    String status,
+    List<Map<String, dynamic>> items, {
+    int created = 5,
+    String? expected,
+    String? received,
+  }) => {
+    'id': id,
+    'po_number': 'PO-$y-${n.toString().padLeft(5, '0')}',
+    'title': title,
+    'vendor_name': vendor,
+    'vendor_id': const {'شركة الحواسيب التجريبية': 'vd-1', 'مورد الملحقات التجريبي': 'vd-2', 'مورد الطابعات التجريبي': 'vd-3'}[vendor],
+    'site_id': site,
+    'status': status,
+    'items': items,
+    'currency': 'USD',
+    'total_amount': items.fold<num>(0, (a, i) => a + (i['quantity'] as num) * (i['unit_price'] as num)),
+    'expected_date': expected,
+    'received_date': received,
+    'order_date': status == 'ordered' || status == 'received' ? day(-created + 1) : null,
+    'created_at': ago(created),
+    'updated_at': ago(0),
+  };
+  store.putMany('purchases', [
+    po('po-1', 1, 'ملحقات وشواحن — الربع الأول', 'مورد الملحقات التجريبي', 'pending_approval', [
+      {'description': 'شاحن لابتوب 65W', 'quantity': 5, 'unit_price': 18, 'received': false},
+      {'description': 'ماوس لاسلكي', 'quantity': 10, 'unit_price': 9.5, 'received': false},
+    ], created: 2),
+    po(
+      'po-2',
+      2,
+      'لابتوبات المحاسبة',
+      'شركة الحواسيب التجريبية',
+      'ordered',
+      [
+        {
+          'description': 'Dell Latitude 5440',
+          'category': 'laptop',
+          'quantity': 2,
+          'unit_price': 650,
+          'request_id': 'rq-4',
+          'received': false,
+          'hw': {'cpu': 'Core i5', 'ram': '16GB', 'storage': '512GB SSD', 'screen': '14'},
+        },
+      ],
+      created: 9,
+      expected: day(-2),
+    ),
+    po(
+      'po-3',
+      3,
+      'طابعة الفرع',
+      'مورد الطابعات التجريبي',
+      'received',
+      [
+        {'description': 'HP LaserJet Pro', 'category': 'printer', 'quantity': 1, 'unit_price': 240, 'request_id': 'rq-6', 'received': true},
+      ],
+      created: 20,
+      received: day(-3),
+    ),
+    po('po-4', 4, 'ترقية رامات', 'مورد الملحقات التجريبي', 'draft', [
+      {'description': 'RAM DDR4 8GB', 'quantity': 4, 'unit_price': 22, 'received': false},
+    ], created: 1),
+  ]);
+}

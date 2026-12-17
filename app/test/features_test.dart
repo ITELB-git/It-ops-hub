@@ -15,6 +15,9 @@ import 'package:it_ops_hub/features/custody/application.dart';
 import 'package:it_ops_hub/features/devices/application.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
 import 'package:it_ops_hub/features/employees/domain.dart';
+import 'package:it_ops_hub/features/procurement/application.dart';
+import 'package:it_ops_hub/features/procurement/domain.dart';
+import 'package:it_ops_hub/features/procurement/vendor.dart';
 import 'package:it_ops_hub/features/reports/data_io.dart';
 import 'package:it_ops_hub/features/tickets/application.dart';
 import 'package:it_ops_hub/features/tickets/domain.dart';
@@ -232,5 +235,182 @@ void main() {
     final moves = c.read(movementsRepo).list().where((m) => m.assetId == d.id).map((m) => '${m.action}:${m.employeeId}').toList();
     expect(moves, containsAll(['handover:${emps[0].id}', 'return:${emps[0].id}', 'transfer:${emps[1].id}']));
     expect(c.read(devicesRepo).byId(d.id)!.hw['cpu'], 'Core i5');
+  });
+
+  test('employee request → approval → purchase order → receive into stock → hand over', () async {
+    final c = await _signedIn(AppRole.helpDesk);
+    final store = c.read(storeProvider);
+    final auth = LocalAuthService(store);
+    Future<void> as(AppRole role) async {
+      final name = 'u-${role.name}';
+      if (!auth.users.any((u) => u['name'] == name)) await auth.createUser(name: name, role: role, pin: '1234');
+      await c.read(sessionProvider.notifier).signIn(auth.users.firstWhere((u) => u['name'] == name)['id'] as String, '1234');
+    }
+
+    final a = c.read(procurementActionsProvider);
+    final emp = c.read(employeesRepo).list().first;
+
+    // Help desk records the request but cannot approve it or create orders.
+    final r = await a.createRequest(
+      ItRequest(
+        id: newId(),
+        employeeId: emp.id,
+        branch: emp.branch,
+        category: 'laptop',
+        title: 'لابتوب للمحاسبة',
+        createdAt: DateTime.now(),
+      ),
+    );
+    expect(r.number, startsWith('REQ-${DateTime.now().year}-'));
+    await expectLater(a.decide(r, approve: true), throwsA(isA<AccessDenied>()));
+    await expectLater(a.savePurchase(a.draftFromRequests([r], branch: emp.branch)), throwsA(isA<AccessDenied>()));
+
+    // Manager sees an alert; rejecting needs a reason; approving works.
+    await as(AppRole.itManager);
+    final sub = c.listen(alertsProvider, (_, _) {});
+    await pumpEventQueue();
+    expect(sub.read().any((x) => x.route == '/procurement'), isTrue);
+    await expectLater(a.decide(r, approve: false), throwsA(isA<StateError>()));
+    await expectLater(a.decide(r, approve: true), throwsA(isA<StateError>())); // not documented, no reason
+
+    // The signed HR form: help desk attaches it, the manager matches the signature.
+    await a.saveSigner(
+      const RequestSigner(id: 'hr1', name: 'مدير الموارد البشرية'),
+      fileName: 'sig.png',
+      bytes: Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]),
+    );
+    expect(a.signers().single.signatureKey, startsWith('reference/signers/'));
+    await as(AppRole.helpDesk);
+    await a.attachHrForm(r, fileName: 'form.jpg', bytes: Uint8List.fromList([255, 216, 1, 2, 3]));
+    expect(c.read(requestsRepo).byId(r.id)!.hrVerification, HrVerification.pending);
+    await expectLater(a.verifyHrForm(c.read(requestsRepo).byId(r.id)!, match: true), throwsA(isA<AccessDenied>()));
+    await as(AppRole.itManager);
+    await a.verifyHrForm(c.read(requestsRepo).byId(r.id)!, match: true, signer: 'مدير الموارد البشرية');
+    expect(c.read(requestsRepo).byId(r.id)!.documented, isTrue);
+
+    // Classified as a purchase from a registered vendor, then approved.
+    final vendor = Vendor(id: newId(), name: 'مورد الحواسيب', phone: '0100');
+    await a.saveVendor(vendor);
+    await a.classify(c.read(requestsRepo).byId(r.id)!, Fulfilment.purchase, vendorId: vendor.id);
+    await a.decide(c.read(requestsRepo).byId(r.id)!, approve: true);
+    expect(c.read(requestsRepo).byId(r.id)!.status, RequestStatus.approved);
+
+    // Specialist drafts the order from the request but cannot approve it.
+    await as(AppRole.itSpecialist);
+    final draft = a.draftFromRequests([c.read(requestsRepo).byId(r.id)!], branch: emp.branch);
+    final line = draft.items.single;
+    expect(draft.vendorId, vendor.id); // the vendor chosen on the request
+    final po = await a.savePurchase(
+      draft.copyWith(
+        status: PurchaseStatus.pending,
+        items: [
+          PurchaseItem(
+            description: 'Dell Latitude 5440',
+            category: 'laptop',
+            quantity: 2,
+            unitPrice: 650,
+            requestId: line.requestId,
+            hw: const {'cpu': 'Core i5', 'ram': '16GB', 'storage': '512GB SSD'},
+          ),
+          const PurchaseItem(description: 'رخصة Office سنوية', quantity: 2, unitPrice: 20),
+        ],
+      ),
+    );
+    expect(po.total, 1340);
+    expect(po.status, PurchaseStatus.pending);
+    expect(c.read(requestsRepo).byId(r.id)!.status, RequestStatus.ordered);
+    await expectLater(a.approvePurchase(po), throwsA(isA<AccessDenied>()));
+
+    await as(AppRole.itManager);
+    await a.approvePurchase(c.read(purchasesRepo).byId(po.id)!);
+    await as(AppRole.itSpecialist);
+    await expectLater(a.savePurchase(c.read(purchasesRepo).byId(po.id)!), throwsA(isA<StateError>())); // locked after approval
+    await a.markOrdered(c.read(purchasesRepo).byId(po.id)!, expected: DateTime.now().subtract(const Duration(days: 3)));
+    expect(c.read(purchasesRepo).byId(po.id)!.isLate, isTrue);
+
+    final stockBefore = c.read(devicesRepo).list().where((d) => d.status == AssetStatus.inStock).length;
+    final created = await a.receive(c.read(purchasesRepo).byId(po.id)!, invoiceNumber: 'INV-77');
+    expect(created, hasLength(2)); // the licence line creates no device
+    expect(created.first.hw['ram'], '16GB');
+    expect(created.first.condition, 'new');
+    expect(c.read(storeProvider).get('assets', created.first.id)!['purchase_cost'], 650);
+    expect(c.read(devicesRepo).list().where((d) => d.status == AssetStatus.inStock).length, stockBefore + 2);
+    final received = c.read(purchasesRepo).byId(po.id)!;
+    expect(received.status, PurchaseStatus.received);
+    expect(received.invoiceNumber, 'INV-77');
+    expect(received.items.every((i) => i.received), isTrue);
+    expect(c.read(requestsRepo).byId(r.id)!.status, RequestStatus.ready);
+
+    // Hand over a received laptop: custody is logged.
+    final req = c.read(requestsRepo).byId(r.id)!;
+    final device = a.stockFor(req).firstWhere((d) => created.any((x) => x.id == d.id));
+    await a.fulfil(req, device: device);
+    final done = c.read(requestsRepo).byId(r.id)!;
+    expect(done.status, RequestStatus.fulfilled);
+    expect(done.fulfilledAssetId, device.id);
+    expect(c.read(devicesRepo).byId(device.id)!.assignedEmployeeId, emp.id);
+    expect(c.read(movementsRepo).list().where((m) => m.assetId == device.id && m.action == 'handover'), hasLength(1));
+  });
+
+  test('cancelling an order returns its requests to "approved"', () async {
+    final c = await _signedIn(AppRole.itManager);
+    final a = c.read(procurementActionsProvider);
+    final emp = c.read(employeesRepo).list().first;
+    final r = await a.createRequest(
+      ItRequest(id: newId(), employeeId: emp.id, branch: emp.branch, type: RequestType.accessory, title: 'شاحن', createdAt: DateTime.now()),
+    );
+    await a.decide(r, approve: true, notes: 'ملحق بسيط، لا يحتاج ورقة');
+    final po = await a.savePurchase(
+      a
+          .draftFromRequests([c.read(requestsRepo).byId(r.id)!], branch: emp.branch)
+          .copyWith(
+            items: [PurchaseItem(description: 'شاحن 65W', unitPrice: 15, requestId: r.id)],
+          ),
+    );
+    expect(c.read(requestsRepo).byId(r.id)!.purchaseId, po.id);
+    await a.cancelPurchase(c.read(purchasesRepo).byId(po.id)!);
+    final back = c.read(requestsRepo).byId(r.id)!;
+    expect(back.status, RequestStatus.approved);
+    expect(back.purchaseId, isNull);
+    await a.fulfil(back); // handed over without a recorded device
+    expect(c.read(requestsRepo).byId(r.id)!.status, RequestStatus.fulfilled);
+  });
+
+  test('an account request is an action: done without buying, with what IT did', () async {
+    final c = await _signedIn(AppRole.itManager);
+    final a = c.read(procurementActionsProvider);
+    final emp = c.read(employeesRepo).list().first;
+    await expectLater(
+      a.createRequest(
+        ItRequest(
+          id: newId(),
+          employeeId: emp.id,
+          branch: emp.branch,
+          type: RequestType.systemAccount,
+          title: 'حساب',
+          createdAt: DateTime.now(),
+        ),
+      ),
+      throwsA(isA<StateError>()),
+    ); // no system chosen
+    final r = await a.createRequest(
+      ItRequest(
+        id: newId(),
+        employeeId: emp.id,
+        branch: emp.branch,
+        type: RequestType.systemAccount,
+        targetSystem: 'odoo',
+        title: 'حساب مستخدم في Odoo',
+        createdAt: DateTime.now(),
+      ),
+    );
+    expect(r.systemLabel, 'Odoo');
+    expect(r.type.usual, Fulfilment.action);
+    await a.decide(r, approve: true, notes: 'بتوجيه المدير');
+    await a.fulfil(c.read(requestsRepo).byId(r.id)!, notes: 'اسم المستخدم: ahmed.ali');
+    final done = c.read(requestsRepo).byId(r.id)!;
+    expect(done.status, RequestStatus.fulfilled);
+    expect(done.fulfilment, Fulfilment.action);
+    expect(done.actionNotes, contains('ahmed.ali'));
   });
 }

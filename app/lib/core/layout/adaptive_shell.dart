@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/alerts/alerts.dart';
+import '../../features/procurement/domain.dart';
 import '../config/app_config.dart';
 import '../config/branches.dart';
 import '../di.dart';
@@ -15,7 +16,7 @@ import '../widgets/common.dart';
 import 'app_logo.dart';
 
 class Destination {
-  const Destination(this.path, this.label, this.icon, {this.badge, this.requires, this.group = 'التشغيل', this.short});
+  const Destination(this.path, this.label, this.icon, {this.badge, this.requires, this.requiresAny, this.group = 'التشغيل', this.short});
   final String path;
   final String label;
   final IconData icon;
@@ -25,6 +26,9 @@ class Destination {
 
   /// Hidden from users without this permission.
   final Permission? requires;
+
+  /// Hidden unless the user has at least one of these permission codes.
+  final List<String>? requiresAny;
 }
 
 int _count<T>(AsyncValue<List<T>> v, [bool Function(T)? where]) =>
@@ -42,6 +46,16 @@ final destinations = <Destination>[
     Icons.confirmation_number_rounded,
     badge: (r) => _count(r.watch(ticketsProvider), (t) => t.isOpen),
     short: 'البلاغات',
+  ),
+  Destination(
+    '/procurement',
+    'المشتريات والطلبات',
+    Icons.shopping_cart_rounded,
+    requiresAny: const ['requests.read', 'procurement.read'],
+    badge: (r) =>
+        _count(r.watch(requestsProvider), (x) => x.status == RequestStatus.submitted || x.status == RequestStatus.ready) +
+        _count(r.watch(purchasesProvider), (p) => p.status == PurchaseStatus.pending || p.isLate),
+    short: 'المشتريات',
   ),
   Destination(
     '/licenses',
@@ -129,7 +143,10 @@ class _Sidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider);
-    final visible = destinations.where((d) => d.requires == null || (user?.can(d.requires!) ?? false)).toList();
+    final visible = destinations
+        .where((d) => d.requires == null || (user?.can(d.requires!) ?? false))
+        .where((d) => d.requiresAny == null || d.requiresAny!.any((c) => user?.canCode(c) ?? false))
+        .toList();
     final groups = <String>{for (final d in visible) d.group};
     return Container(
       width: inDrawer ? null : 268,

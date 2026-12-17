@@ -17,6 +17,7 @@ import '../../core/sync/sync_api.dart';
 import '../../core/sync/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../procurement/signers.dart';
 import '../team/application.dart' show OrgDomains;
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -274,6 +275,7 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
   late final _name = TextEditingController(text: OrgSettings.orgName);
   late final _cats = TextEditingController(text: OrgSettings.ticketCategories.values.join('\n'));
   late final _sims = TextEditingController(text: OrgSettings.simProviders.values.join('\n'));
+  late final _systems = TextEditingController(text: OrgData.options('business_system').values.join('\n'));
   late final _domains = TextEditingController(text: OrgDomains.read(ref.read(storeProvider).meta(OrgDomains.metaKey)).join('\n'));
 
   List<String> _lines(TextEditingController c) => c.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
@@ -288,12 +290,18 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
     store.setMeta(OrgDomains.metaKey, jsonEncode(domains));
     if (cats.isNotEmpty) OrgData.saveLookupLabels('ticket_category', cats);
     if (sims.isNotEmpty) OrgData.saveLookupLabels('sim_provider', sims);
+    final systems = _lines(_systems);
+    if (systems.isNotEmpty) OrgData.saveLookupLabels('business_system', systems);
     final client = ref.read(supabaseProvider);
     if (client != null) {
       try {
         await client.from('org_settings').update({'org_name': OrgSettings.orgName, 'allowed_email_domains': domains}).eq('id', true);
         await client.from('lookups').upsert([
-          for (final r in [...OrgData.lookups('ticket_category', activeOnly: false), ...OrgData.lookups('sim_provider', activeOnly: false)])
+          for (final r in [
+            ...OrgData.lookups('ticket_category', activeOnly: false),
+            ...OrgData.lookups('sim_provider', activeOnly: false),
+            ...OrgData.lookups('business_system', activeOnly: false),
+          ])
             {
               for (final k in const ['list_code', 'code', 'label_ar', 'label_en', 'sort_order', 'is_active']) k: r[k],
             },
@@ -361,6 +369,43 @@ class _OrgSectionState extends ConsumerState<_OrgSection> {
         minLines: 2,
         maxLines: 6,
         decoration: const InputDecoration(labelText: 'مشغلو الشرائح (شركات الاتصالات) — سطر لكل مشغل'),
+      ),
+      gap,
+      TextField(
+        controller: _systems,
+        minLines: 2,
+        maxLines: 6,
+        textDirection: TextDirection.ltr,
+        decoration: const InputDecoration(
+          labelText: 'الأنظمة التي تُطلب لها حسابات مستخدمين — سطر لكل نظام',
+          helperText: 'مثال: Odoo، SAP — تظهر في طلبات الموظفين عند اختيار "حساب مستخدم في نظام"',
+        ),
+      ),
+      gap,
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.draw_outlined, color: AppColors.sky),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'التوقيعات المعتمدة لطلبات الموظفين (مثل توقيع مدير الموارد البشرية)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () => showRequestSigners(context),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('إدارة التوقيعات'),
+            ),
+          ],
+        ),
       ),
       gap,
       TextField(

@@ -17,9 +17,18 @@ void main() {
   FlutterSecureStorage.setMockInitialValues({});
 
   test('permission catalogue matches the database seed', () {
-    final sql = File('../backend/supabase/migrations/20261217000001_itms_schema.sql').readAsStringSync();
-    final seed = sql.substring(sql.indexOf('insert into permissions'), sql.indexOf(') v(a, d);'));
-    final fromSql = {for (final m in RegExp(r"\('([a-z_]+\.[a-z_]+)','([^']+)'\)").allMatches(seed)) m.group(1)!: m.group(2)!};
+    final fromSql = <String, String>{};
+    final files = Directory('../backend/supabase/migrations').listSync().whereType<File>().where((f) => f.path.endsWith('.sql')).toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    for (final f in files) {
+      final sql = f.readAsStringSync();
+      for (var i = sql.indexOf('insert into permissions'); i >= 0; i = sql.indexOf('insert into permissions', i + 1)) {
+        final seed = sql.substring(i, sql.indexOf(') v(a, d);', i));
+        for (final m in RegExp(r"\('([a-z_]+\.[a-z_]+)','([^']+)'\)").allMatches(seed)) {
+          fromSql[m.group(1)!] = m.group(2)!;
+        }
+      }
+    }
     expect({for (final p in PermissionCatalog.all) p.code: p.label}, fromSql);
     for (final p in PermissionCatalog.all) {
       expect(PermissionCatalog.modules.containsKey(p.module), isTrue, reason: p.code);
@@ -34,7 +43,9 @@ void main() {
     expect(spec, containsAll(['assets.write', 'custody.verify', 'vault.read_meta', 'licenses.write']));
     expect(spec.intersection({'vault.reveal', 'users.manage', 'settings.manage', 'org.write', 'strategy.read', 'assets.delete'}), isEmpty);
     final desk = PermissionCatalog.roleDefaults(AppRole.helpDesk);
-    expect(desk, hasLength(11));
+    expect(desk, hasLength(14));
+    expect(spec, containsAll(['requests.write', 'procurement.write']));
+    expect(spec.intersection({'requests.approve', 'procurement.approve'}), isEmpty);
     expect(desk.contains('assets.write'), isFalse);
     expect(PermissionCatalog.roleDefaults(AppRole.itManager), hasLength(PermissionCatalog.all.length));
   });

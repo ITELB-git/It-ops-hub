@@ -563,28 +563,11 @@ class _DeviceFormState extends ConsumerState<_DeviceForm> {
   late String _condition = widget.existing?.condition ?? 'new';
   late _Holder _holder = _employee == null ? _Holder.stock : _Holder.employee;
 
-  static const _cpus = [
-    'Core i3',
-    'Core i5',
-    'Core i7',
-    'Core i9',
-    'Core Ultra 5',
-    'Core Ultra 7',
-    'Ryzen 3',
-    'Ryzen 5',
-    'Ryzen 7',
-    'Ryzen 9',
-    'Celeron / Pentium',
-    'Apple M1',
-    'Apple M2',
-    'Apple M3',
-    'Apple M4',
-    'Xeon',
-  ];
-  static const _rams = ['4GB', '8GB', '12GB', '16GB', '24GB', '32GB', '64GB'];
-  static const _storages = ['128GB SSD', '256GB SSD', '512GB SSD', '1TB SSD', '2TB SSD', '500GB HDD', '1TB HDD', '256GB SSD + 1TB HDD'];
-  static const _laptopScreens = ['11.6', '13.3', '14', '15.6', '16', '17.3'];
-  static const _desktopScreens = ['19.5', '21.5', '23.8', '27', '32'];
+  static const _cpus = HwOptions.cpus;
+  static const _rams = HwOptions.rams;
+  static const _storages = HwOptions.storages;
+  static const _laptopScreens = HwOptions.laptopScreens;
+  static const _desktopScreens = HwOptions.desktopScreens;
 
   /// Dropdown with the common values, keeping any other value already stored.
   Widget _pick(String key, String label, List<String> options, {String Function(String)? show}) {

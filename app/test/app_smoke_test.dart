@@ -57,6 +57,7 @@ void main() {
         '/custody',
         '/sims',
         '/tickets',
+        '/procurement',
         '/licenses',
         '/reports',
         '/audit',

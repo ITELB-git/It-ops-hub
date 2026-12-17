@@ -20,6 +20,7 @@ import 'package:it_ops_hub/features/auth/login_backdrop.dart';
 import 'package:it_ops_hub/features/custody/custody_docs_page.dart';
 import 'package:it_ops_hub/features/devices/devices_page.dart';
 import 'package:it_ops_hub/features/devices/domain.dart';
+import 'package:it_ops_hub/features/procurement/procurement_page.dart';
 import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
@@ -57,6 +58,7 @@ void main() {
       await tester.runAsync(() async {
         loadSampleData(store);
         addSampleCustodyDocs(store);
+        addSampleProcurement(store);
         final auth = LocalAuthService(store);
         await auth.createUser(name: 'مدير تقنية المعلومات', role: AppRole.itManager, pin: '1234');
         await auth.createUser(name: 'أخصائي شبكات تجريبي', role: AppRole.itSpecialist, branch: 'HQ', pin: '1234');
@@ -85,6 +87,7 @@ void main() {
         '/employees/$emp',
         '/custody',
         '/tickets',
+        '/procurement',
         '/licenses',
         '/sims',
         '/reports',
@@ -135,6 +138,49 @@ void main() {
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_device_form.png'));
       Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
       await tester.pumpAndSettle();
+
+      // Purchase orders tab, an order's details and the order form.
+      c.read(routerProvider).go('/procurement');
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining(RegExp(r'^(أوامر )?الشراء \(')));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_purchases.png'));
+      showPurchaseDetails(tester.element(find.byType(ProcurementPage)), c.read(purchasesRepo).byId('po-2')!);
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_purchase_details.png'));
+      Navigator.of(tester.element(find.text('استلام وإضافة للمخزن'))).pop();
+      await tester.pumpAndSettle();
+      openPurchaseFromRequests(tester.element(find.byType(ProcurementPage)), [c.read(requestsRepo).byId('rq-2')!]);
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_purchase_form.png'));
+      Navigator.of(tester.element(find.text('حفظ كمسودة'))).pop();
+      await tester.pumpAndSettle();
+
+      // A request with its signed HR form next to the reference signature, then the vendors tab.
+      await tester.tap(find.textContaining(RegExp(r'^(طلبات الموظفين|الطلبات) \(')));
+      await tester.pumpAndSettle();
+      showRequestDetails(tester.element(find.byType(ProcurementPage)), c.read(requestsRepo).byId('rq-0')!);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        for (final el in find.byType(Image).evaluate()) {
+          await precacheImage((el.widget as Image).image, el);
+        }
+      });
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_request_details.png'));
+      Navigator.of(tester.element(find.text('التوقيع المعتمد'))).pop();
+      await tester.pumpAndSettle();
+      showRequestDetails(tester.element(find.byType(ProcurementPage)), c.read(requestsRepo).byId('rq-3')!);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_request_purchase.png'));
+      Navigator.of(tester.element(find.text('طريقة التنفيذ'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('الموردون ('));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_vendors.png'));
 
       // Review of signed custody forms: one with a difference, one matching.
       c.read(routerProvider).go('/custody');

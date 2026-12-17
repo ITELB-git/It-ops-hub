@@ -31,6 +31,8 @@ class SyncService {
     'asset_accessories',
     'sim_cards',
     'tickets',
+    'purchases',
+    'it_requests',
     'licenses_contracts',
     'clearance_docs',
     'custody_movements',
@@ -182,6 +184,7 @@ class SyncService {
       OrgSettings.orgName = (org['org_name'] ?? '') as String;
       OrgSettings.save(_store);
       _store.setMeta('cfg.allowed_email_domains', jsonEncode(org['allowed_email_domains'] ?? const []));
+      _store.setMeta('cfg.request_signers', jsonEncode(org['request_signers'] ?? const []));
     }
   }
 

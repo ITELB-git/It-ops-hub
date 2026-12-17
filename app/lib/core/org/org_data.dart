@@ -159,9 +159,11 @@ class OrgData {
     if (store.all('sites').isEmpty) {
       writeRow(store, 'sites', {'id': newId(), 'code': 'MAIN', 'name_ar': 'الفرع الرئيسي', 'site_type': 'hq', 'is_active': true});
     }
-    if (store.all('lookups').isEmpty) {
+    final have = {for (final r in store.all('lookups')) r['list_code']};
+    if (_defaults.keys.any((l) => !have.contains(l))) {
       final rows = <Map<String, dynamic>>[];
       _defaults.forEach((list, items) {
+        if (have.contains(list)) return; // lists added in later versions get their defaults too
         for (var i = 0; i < items.length; i++) {
           final (code, ar) = items[i];
           rows.add({
@@ -235,5 +237,6 @@ class OrgData {
       ('other', 'أخرى'),
     ],
     'sim_provider': [('other', 'أخرى')],
+    'business_system': [('odoo', 'Odoo'), ('sap', 'SAP'), ('other', 'نظام آخر')],
   };
 }

@@ -198,3 +198,52 @@ update clearance_docs set status='approved' where id='cd000000-0000-0000-0000-00
   returning status, approved_by_it_id = (select id from it_users where username='mgr') as by_mgr, applied_at is not null as applied;
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+
+\echo '== 25 requests and purchases'
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+insert into it_requests (id, employee_id, site_id, title, item_category)
+  values ('ee000000-0000-0000-0000-000000000025','e0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-00000000000a','لابتوب جديد','laptop')
+  returning request_number like 'REQ-%' as numbered, status;
+\echo '   help desk approves (expect ERROR)'
+update it_requests set status='approved' where id='ee000000-0000-0000-0000-000000000025';
+\echo '   help desk creates a purchase (expect ERROR: read only)'
+insert into purchases (title) values ('x');
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+\echo '   approve without a verified form and without a reason (expect ERROR)'
+update it_requests set status='approved' where id='ee000000-0000-0000-0000-000000000025';
+\echo '   reject without reason (expect ERROR)'
+update it_requests set status='rejected' where id='ee000000-0000-0000-0000-000000000025';
+update it_requests set status='approved', decision_notes='عاجل، الورقة لاحقاً' where id='ee000000-0000-0000-0000-000000000025' returning status, decided_by_it_id is not null as stamped;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+insert into purchases (id, title, site_id, status, items) values ('ff000000-0000-0000-0000-000000000025','لابتوبات',
+  'a0000000-0000-0000-0000-00000000000a','pending_approval',
+  '[{"description":"Laptop i5","category":"laptop","quantity":2,"unit_price":650},{"description":"Bag","quantity":2,"unit_price":20}]')
+  returning po_number like 'PO-%' as numbered, total_amount;
+\echo '   specialist approves his purchase (expect ERROR)'
+update purchases set status='approved' where id='ff000000-0000-0000-0000-000000000025';
+\echo '   specialist inserts an approved purchase (expect ERROR)'
+insert into purchases (title, site_id, status) values ('y','a0000000-0000-0000-0000-00000000000a','approved');
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+update purchases set status='approved' where id='ff000000-0000-0000-0000-000000000025' returning status, approved_at is not null;
+\echo '   price change after approval (expect ERROR)'
+update purchases set items='[{"description":"Laptop i5","category":"laptop","quantity":2,"unit_price":900}]' where id='ff000000-0000-0000-0000-000000000025';
+update purchases set status='received', items = jsonb_set(items, '{0,received}', 'true') where id='ff000000-0000-0000-0000-000000000025' returning status, total_amount;
+\echo '   documented request: help desk attaches the HR form, cannot verify it'
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+insert into it_requests (id, employee_id, site_id, title, request_type, target_system, hr_form_key, hr_form_sha256, hr_verification)
+  values ('ee000000-0000-0000-0000-000000000026','e0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-00000000000a',
+          'حساب مستخدم','system_account','odoo','requests/x/form.jpg','abc','pending') returning hr_verification;
+\echo '   system account without a system (expect ERROR)'
+insert into it_requests (employee_id, site_id, title, request_type)
+  values ('e0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-00000000000a','حساب','system_account');
+\echo '   help desk marks it verified (expect ERROR)'
+update it_requests set hr_verification='verified' where id='ee000000-0000-0000-0000-000000000026';
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+update it_requests set hr_verification='verified', hr_signer='مدير الموارد البشرية' where id='ee000000-0000-0000-0000-000000000026'
+  returning hr_verification, hr_verified_by_it_id is not null as stamped;
+\echo '   replacing the scan of a verified form (expect ERROR)'
+update it_requests set hr_form_sha256='def' where id='ee000000-0000-0000-0000-000000000026';
+update it_requests set status='approved' where id='ee000000-0000-0000-0000-000000000026' returning status;
+reset role;
+select set_config('request.jwt.claim.sub','',false);

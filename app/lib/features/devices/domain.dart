@@ -26,6 +26,32 @@ enum DeviceType {
   String get secretKind => this == network ? 'admin_password' : 'os_password';
 }
 
+/// Common hardware values offered in the spec pickers (devices and purchase lines).
+abstract final class HwOptions {
+  static const cpus = [
+    'Core i3',
+    'Core i5',
+    'Core i7',
+    'Core i9',
+    'Core Ultra 5',
+    'Core Ultra 7',
+    'Ryzen 3',
+    'Ryzen 5',
+    'Ryzen 7',
+    'Ryzen 9',
+    'Celeron / Pentium',
+    'Apple M1',
+    'Apple M2',
+    'Apple M3',
+    'Apple M4',
+    'Xeon',
+  ];
+  static const rams = ['4GB', '8GB', '12GB', '16GB', '24GB', '32GB', '64GB'];
+  static const storages = ['128GB SSD', '256GB SSD', '512GB SSD', '1TB SSD', '2TB SSD', '500GB HDD', '1TB HDD', '256GB SSD + 1TB HDD'];
+  static const laptopScreens = ['11.6', '13.3', '14', '15.6', '16', '17.3'];
+  static const desktopScreens = ['19.5', '21.5', '23.8', '27', '32'];
+}
+
 enum AssetStatus {
   inStock('in_stock', 'بالمخزن'),
   deployed('deployed', 'في الخدمة'),

@@ -16,6 +16,8 @@ The `service_role` key is never placed in the app.
 | `backend/supabase/migrations/20261217000001_itms_schema.sql` | Schema v2: tables, lookups, sync columns, triggers, RLS, audit, vault metadata, `sync_pull` |
 | `backend/supabase/migrations/20261217000002_itms_api.sql` | Grants, `my_profile`, `sync_push`, and Storage buckets with their policies |
 | `backend/supabase/migrations/20261217000003_team_guards.sql` | Team safety rules (triggers) and `team_list()` |
+| `backend/supabase/migrations/20261217000004_custody_review.sql` | Review rules for signed custody forms |
+| `backend/supabase/migrations/20261217000005_procurement.sql` | Employee requests (`it_requests`), purchase orders (`purchases`), permissions `requests.*` / `procurement.*`, lookup `business_system`, `org_settings.request_signers` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 
@@ -99,6 +101,7 @@ Both functions also use `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVIC
 ## Storage buckets
 All three buckets are private. Access is governed by policies.
 - `signed-forms`: signed custody and clearance forms and signatures, at `clearance_docs/<doc_id>/...` (read needs `custody.read`, upload needs `custody.write`). The SHA-256 of each file is stored in `clearance_docs.signed_file_sha256`.
+- `signed-forms` also holds signed employee request forms at `requests/<request_id>/...` (read `requests.read`, upload `requests.write`) and reference signatures at `reference/signers/...` (upload `settings.manage`).
 - `attachments`: ticket attachments.
 - `imports`: uploaded Excel/CSV files.
 
@@ -130,3 +133,11 @@ Status flow of `clearance_docs`: `printed → uploaded → extracted → verifie
 | approve / reject | `custody.approve` | stamped approver; whoever uploaded **and** verified a form cannot also approve it unless they are an IT manager; `rejection_reason` required to reject; an approved form is locked |
 
 The app compares the reading with `expected_json` (what was printed): missing signature, other employee, a printed device absent or with another serial block verification; an extra device, a missing SIM or an accessory marked missing are shown as warnings. Approval applies the signed data to the employee file (accessories, returned devices and SIMs back to stock) and records a `custody_movements` row linked to the form.
+
+## Employee requests and purchases (migration 000005)
+- `it_requests`: what an employee asks IT for. Types: `new_device`, `replacement`, `upgrade`, `accessory`, `phone`, `email_account`, `system_account` (needs `target_system` from lookup `business_system`, e.g. Odoo, SAP; editable in Settings), `software`, `other`.
+  Status: `submitted → approved | rejected → ordered → ready → fulfilled` (`cancelled` from any open step).
+- Documented requests: the paper form signed by HR is attached (`hr_form_key`, `hr_form_sha256`); an approver compares its signature with the reference signatures in `org_settings.request_signers` and sets `hr_verification` to `verified` (documented) or `rejected` (needs notes). The server stamps who and when. Replacing the scan of a checked form is refused; approving a request that is not documented needs `decision_notes`.
+- Each request is met by a `purchase` (optional `vendor_id` from the registered vendors, then a purchase order) or an `action` (account, handover from stock...; `action_notes` records what was done).
+- `purchases`: purchase order with lines in `items` jsonb (`description, category, quantity, unit_price, request_id, received, hw`). Status: `draft → pending_approval → approved → ordered → received` (`cancelled`). `procurement.approve` approves; prices are locked after approval. Receiving in the app creates the stock devices (condition new, specs, `purchase_cost`) and marks linked requests `ready`.
+- Staff accounts may insert their own requests (`source_channel` ≠ `it_app`, `hr_verification` `missing` or `pending`) and read them.

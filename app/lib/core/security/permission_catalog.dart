@@ -9,8 +9,8 @@ class PermissionDef {
 }
 
 /// The permission catalogue and role defaults. This mirrors the database
-/// seed in backend/supabase/migrations/20261217000001_itms_schema.sql
-/// (section 16); test/permissions_test.dart fails if the two drift apart.
+/// seed in backend/supabase/migrations (20261217000001_itms_schema.sql
+/// section 16, plus later migrations that add permissions); test/permissions_test.dart fails if the two drift apart.
 abstract final class PermissionCatalog {
   static const modules = <String, String>{
     'org': 'الفروع والأقسام',
@@ -24,6 +24,8 @@ abstract final class PermissionCatalog {
     'licenses': 'التراخيص والعقود',
     'security': 'النسخ الاحتياطي والأمن',
     'tickets': 'البلاغات',
+    'requests': 'طلبات الموظفين',
+    'procurement': 'المشتريات',
     'lifecycle': 'تعيين وإخلاء الموظفين',
     'governance': 'السياسات والتقارير',
     'strategy': 'الميزانية والمشاريع',
@@ -71,6 +73,14 @@ abstract final class PermissionCatalog {
     PermissionDef('tickets.read', 'عرض البلاغات'),
     PermissionDef('tickets.write', 'معالجة البلاغات'),
     PermissionDef('tickets.delete', 'حذف البلاغات'),
+    PermissionDef('requests.read', 'عرض طلبات الموظفين'),
+    PermissionDef('requests.write', 'تسجيل ومتابعة طلبات الموظفين'),
+    PermissionDef('requests.delete', 'حذف طلبات الموظفين'),
+    PermissionDef('requests.approve', 'الموافقة على طلبات الموظفين أو رفضها'),
+    PermissionDef('procurement.read', 'عرض المشتريات'),
+    PermissionDef('procurement.write', 'إنشاء ومتابعة أوامر الشراء'),
+    PermissionDef('procurement.delete', 'حذف أوامر الشراء'),
+    PermissionDef('procurement.approve', 'اعتماد أوامر الشراء'),
     PermissionDef('lifecycle.read', 'عرض دورة الموظف'),
     PermissionDef('lifecycle.write', 'تنفيذ مهام التعيين والإخلاء'),
     PermissionDef('lifecycle.delete', 'حذف مهام دورة الموظف'),
@@ -114,6 +124,9 @@ abstract final class PermissionCatalog {
     'licenses.read',
     'tickets.read',
     'tickets.write',
+    'requests.read',
+    'requests.write',
+    'procurement.read',
     'lifecycle.read',
     'export.run',
   };
