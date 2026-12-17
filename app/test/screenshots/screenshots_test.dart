@@ -79,6 +79,7 @@ void main() {
         addSampleBills(store);
         addSampleDeviceFiles(store, by: id('أخصائي شبكات تجريبي'));
         addSampleCards(store);
+        addSampleStaffApp(store);
       });
       final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
       await tester.runAsync(
@@ -102,6 +103,7 @@ void main() {
         '/procurement',
         '/licenses',
         '/strategy',
+        '/staff-app',
         '/sims',
         '/reports',
         '/audit',
@@ -128,6 +130,17 @@ void main() {
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_card_template_form.png'));
       Navigator.of(tester.element(find.text('حفظ القالب'))).pop();
       await tester.pumpAndSettle();
+
+      // Staff app designer: the sign-in screen preview and the distribution box.
+      c.read(routerProvider).go('/staff-app');
+      await tester.pumpAndSettle();
+      if (entry.key == 'desktop') {
+        await tester.tap(find.text('شاشة الدخول'));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView).first, const Offset(0, -1700));
+        await tester.pumpAndSettle();
+        await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_staff_app_publish.png'));
+      }
 
       // Monthly bills inside the SIMs page.
       c.read(routerProvider).go('/sims');

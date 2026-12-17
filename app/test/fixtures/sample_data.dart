@@ -5,6 +5,7 @@ import 'package:it_ops_hub/core/org/org_data.dart';
 import 'package:it_ops_hub/core/storage/legacy_migration.dart';
 import 'package:it_ops_hub/core/storage/local_store.dart';
 import 'package:it_ops_hub/features/cards/domain.dart';
+import 'package:it_ops_hub/features/staff_app/domain.dart';
 
 /// Fictitious sample data used only by tests and screenshots (never shipped).
 /// It is written in the first app version's format and upgraded with
@@ -657,4 +658,27 @@ void addSampleCards(LocalStore store) {
       ).toJson(),
     );
   }
+}
+
+/// A published staff-app design (fictitious company).
+void addSampleStaffApp(LocalStore store) {
+  store.put(
+    'staff_app_profiles',
+    StaffAppProfile(
+      id: 'sa-1',
+      appName: 'دعم الموظفين',
+      companyName: 'الشركة التجريبية للتجارة',
+      tagline: 'بلاغات الأعطال وطلبات الأجهزة والحسابات',
+      primary: '#0F766E',
+      accent: '#FBBF24',
+      welcome: 'أبلغنا عن أي مشكلة تقنية وسنتابعها معك',
+      supportPhone: '+249 100 000 000',
+      supportWhatsapp: '+249 100 000 000',
+      services: const ['tickets', 'requests', 'my_items', 'my_devices', 'contact'],
+      publicUrl: 'https://it.example.com',
+      published: true,
+      publishedAt: DateTime.now().subtract(const Duration(days: 1)),
+      version: 3,
+    ).toJson(),
+  );
 }

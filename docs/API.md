@@ -28,6 +28,7 @@ The `service_role` key is never placed in the app.
 | `backend/supabase/migrations/20261217000013_e_signatures.sql` | Signing on the spot or with a saved e-signature: `it_users.signature_*` + `set_my_signature()`, append-only `document_signatures` evidence, storage `signatures/` |
 | `backend/supabase/migrations/20261217000014_device_files.sql` | Device backups / configuration files `asset_files` (sensitive ones: manager, uploader, registrant), storage `device-files/`; custody storage policy limited to `clearance_docs/` |
 | `backend/supabase/migrations/20261217000015_employee_cards.sql` | Employee cards: `card_templates` (design, fields, validity; settings.manage) and `employee_cards` (number from `next_card_number()`, status active/replaced/revoked/lost/returned, printed data immutable), storage `cards/` |
+| `backend/supabase/migrations/20261217000016_staff_app.sql` | Employees app designed by the manager: `staff_app_profiles` (one row: name, company, logo, colours, theme, layout, services, categories, request types, published version); `staff_app_config()` for anon; `staff_me`, `staff_submit_ticket`, `staff_submit_request`, `staff_my_items`, `staff_my_devices`, `staff_rate_ticket` (check the published services, fill the employee branch); storage `staff-app/` (public logo) and `staff-uploads/<uid>/` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 
@@ -182,3 +183,11 @@ Without the WhatsApp Business API the same flow works by hand: WhatsApp opens on
    ```
 6. In the Meta app → WhatsApp → Configuration → Webhook: callback URL `https://<project>.supabase.co/functions/v1/whatsapp-webhook`, verify token = `WA_VERIFY_TOKEN`, then subscribe to the `messages` field.
 7. In the app: Settings → إعدادات الجهة → "بريد قسم الحسابات" and "رقم واتساب الجهة"; add each vendor's WhatsApp number in the vendors tab.
+
+## Employees app (برنامج الموظفين)
+
+1. The IT manager opens **برنامج الموظفين**, sets the app name, the company shown, logo, colours, light/dark, grid/list, the services and the ticket categories / request types, then presses **نشر**. Every published change reaches the employees the next time they open the app (no reinstall).
+2. Build the web version: Actions → "Build ITMS" → Run workflow with **staff_app** ticked (uses the `SUPABASE_URL` / `SUPABASE_ANON_KEY` secrets), or locally with the file from the page's "ملف بناء التطبيق" button:
+   `flutter build web -t lib/staff/main_staff.dart --dart-define-from-file=staff_app.json`
+   Host the `build/web` folder (any static host over HTTPS) and type its address in the page to get the link and QR code.
+3. Employees sign in with their company e-mail and a one-time code (no password). Invite them from the page (invite-user, kind=employee). In Supabase → Authentication → Email templates, the "Magic Link" template must show the code: `{{ .Token }}`.

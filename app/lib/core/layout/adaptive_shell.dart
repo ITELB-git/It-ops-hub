@@ -67,6 +67,7 @@ final destinations = <Destination>[
     badge: (r) => _count(r.watch(licensesProvider), (l) => l.isUrgent),
   ),
   const Destination('/strategy', 'استراتيجية القسم', Icons.flag_rounded, requiresAny: ['strategy.read'], group: 'الإدارة'),
+  const Destination('/staff-app', 'برنامج الموظفين', Icons.app_shortcut_rounded, requiresAny: ['settings.manage'], group: 'الإدارة'),
   const Destination('/reports', 'التقارير والاستيراد', Icons.summarize_rounded, group: 'الإدارة'),
   const Destination('/audit', 'سجل التدقيق', Icons.history_edu_rounded, group: 'الإدارة'),
   const Destination('/team', 'فريق IT والصلاحيات', Icons.admin_panel_settings_rounded, requires: Permission.manageUsers, group: 'الإدارة'),

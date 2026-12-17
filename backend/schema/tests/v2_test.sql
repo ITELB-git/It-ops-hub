@@ -435,3 +435,46 @@ select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333'
 insert into card_templates (name) values ('x');
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+\echo '== 35 staff app: manager designs and publishes, employees submit through it'
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+\echo '   help desk cannot design it (expect ERROR)'
+insert into staff_app_profiles (app_name) values ('x');
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+insert into staff_app_profiles (id, app_name, company_name, services, ticket_categories, request_types)
+  values ('5a000000-0000-0000-0000-000000000035', 'دعم الموظفين', 'شركة مثال', array['tickets','my_items'], array['printer','network'], array['accessory'])
+  returning is_published, updated_by_it_id is not null as stamped;
+\echo '   a second design (expect ERROR)'
+insert into staff_app_profiles (app_name) values ('ثانٍ');
+reset role;
+set role anon;
+\echo '   not published yet: null'
+select staff_app_config() is null as hidden;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
+update staff_app_profiles set is_published = true, published_version = 1 where id = '5a000000-0000-0000-0000-000000000035'
+  returning published_at is not null as published;
+reset role;
+set role anon;
+select c->>'app_name' as app, c->>'company_name' as company, jsonb_array_length(c->'ticket_categories') as categories
+  from staff_app_config() c;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-4444-444444444444',false);
+select staff_me()->>'name' as me;
+select (staff_submit_ticket('printer', 'الطابعة', 'الطابعة لا تطبع')->>'number') is not null as ticket_numbered;
+\echo '   category not offered (expect ERROR)'
+select staff_submit_ticket('hardware', null, 'الجهاز بطيء');
+\echo '   requests turned off (expect ERROR)'
+select staff_submit_request('accessory', 'ماوس', null);
+\echo '   devices turned off (expect ERROR)'
+select staff_my_devices();
+select jsonb_array_length(staff_my_items()->'tickets') >= 1 as has_items;
+\echo '   cannot read the design table directly: 0'
+select count(*) from staff_app_profiles;
+\echo '   an IT user is not an employee (expect ERROR)'
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+select staff_my_items();
+reset role;
+select set_config('request.jwt.claim.sub','',false);

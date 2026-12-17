@@ -1,3 +1,4 @@
+import '../../features/staff_app/staff_app_page.dart';
 import '../../features/cards/cards_page.dart';
 
 import 'package:flutter/material.dart';
@@ -57,6 +58,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: '/custody', pageBuilder: (_, _) => page(const CustodyDocsPage())),
           GoRoute(path: '/cards', pageBuilder: (_, _) => page(const CardsPage())),
+          GoRoute(path: '/staff-app', pageBuilder: (_, _) => page(const StaffAppPage())),
           GoRoute(path: '/sims', pageBuilder: (_, _) => page(const SimsPage())),
           GoRoute(path: '/tickets', pageBuilder: (_, _) => page(const TicketsPage())),
           GoRoute(path: '/procurement', pageBuilder: (_, _) => page(const ProcurementPage())),

@@ -6,6 +6,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      staff_app:
+        description: 'Also build the employees app (web) from lib/staff/main_staff.dart'
+        type: boolean
+        default: false
 
 env:
   FLUTTER_VERSION: '3.50.3'
@@ -92,3 +97,18 @@ jobs:
         with:
           name: ITMS-iOS-unsigned
           path: app/build/ipa/ITMS-unsigned.ipa
+
+  # The employees' app (reports / tickets / requests) as a web app. Its name,
+  # logo, colours and services come from the server ("برنامج الموظفين").
+  staff-web:
+    needs: test
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.staff_app }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter build web --release -t lib/staff/main_staff.dart ${{ env.DART_DEFINES }} --output build/staff_web
+      - uses: actions/upload-artifact@v4
+        with: { name: staff-app-web, path: app/build/staff_web }

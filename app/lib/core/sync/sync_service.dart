@@ -49,6 +49,7 @@ class SyncService {
     'asset_files',
     'card_templates',
     'employee_cards',
+    'staff_app_profiles',
   ];
 
   /// Pulled but never pushed (managed on the server).
