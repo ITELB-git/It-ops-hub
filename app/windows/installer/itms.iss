@@ -3,7 +3,10 @@
 ;   ISCC.exe windows\installer\itms.iss   (run from the app/ folder)
 
 #define AppName "ITMS"
-#define AppVersion "1.0.0"
+; CI passes the version from pubspec.yaml: ISCC /DAppVersion=1.1.0 ...
+#ifndef AppVersion
+  #define AppVersion "1.1.0"
+#endif
 #define AppPublisher "ITMS"
 #define AppExe "itms.exe"
 
