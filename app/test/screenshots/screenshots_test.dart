@@ -289,6 +289,10 @@ void main() {
       OrgSettings.reset();
       final store = SqliteLocalStore.memory();
       OrgData.attach(store);
+      store.putMany('sites', [
+        {'id': 'site-main', 'code': 'MAIN', 'name_ar': 'المقر الرئيسي', 'is_active': true},
+        {'id': 'site-b2', 'code': 'B2', 'name_ar': 'الفرع الثاني', 'is_active': true},
+      ]);
       await tester.runAsync(() async {
         final auth = LocalAuthService(store);
         await auth.createUser(name: 'سارة أحمد', role: AppRole.itManager, pin: '1234');
