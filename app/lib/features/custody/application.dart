@@ -7,9 +7,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/di.dart';
 import '../../core/security/rbac.dart';
+import '../../core/signing/e_signature.dart';
 import '../../core/storage/repository.dart';
 import '../devices/domain.dart';
 import '../employees/application.dart';
+import '../employees/clearance_sheet.dart' show buildClearancePdf;
 import '../employees/custody.dart';
 import '../employees/domain.dart';
 
@@ -345,6 +347,30 @@ class CustodyDocActions {
   }
 
   /// Bytes of the signed copy, for preview.
+  /// Signs a custody form on the spot: the employee signs on the screen and
+  /// the IT member live or with their saved signature. The signed PDF becomes
+  /// the form's signed copy, each signature is kept as evidence, and the
+  /// reading is the printed snapshot itself, so the form goes straight to
+  /// verification and approval. A printed [doc] waiting for its signature can
+  /// be signed this way instead of on paper.
+  Future<ClearanceDoc> signOnScreen({
+    ClearanceDoc? doc,
+    required Employee e,
+    ClearanceKind kind = ClearanceKind.handover,
+    required SignatureMark employee,
+    SignatureMark? it,
+  }) async {
+    await _need('custody.write', 'توقيع نماذج العهد');
+    if (doc != null && !doc.isOpen) throw StateError('هذا النموذج ${doc.status.label} ولا يمكن تغييره');
+    var d = doc ?? await ref.read(employeeActionsProvider).recordClearance(e, kind);
+    final pdf = await buildClearancePdf(e, ref.read(custodyProvider(e.id)), d.kind, employee: employee, it: it, docNumber: d.number);
+    d = await uploadSigned(doc: d, fileName: 'signed-on-screen.pdf', bytes: pdf);
+    final sig = ref.read(eSignaturesProvider);
+    await sig.record(employee, docType: 'custody', docRef: d.id, employeeId: e.id);
+    if (it != null) await sig.record(it, docType: 'custody', docRef: d.id);
+    return saveReading(d, readingFromSnapshot(d, signed: true), provider: 'on_screen');
+  }
+
   Future<Uint8List?> signedFile(ClearanceDoc doc) async {
     final key = doc.signedFileKey;
     if (key == null) return null;
@@ -357,3 +383,40 @@ class CustodyDocActions {
 }
 
 final custodyDocActionsProvider = Provider((ref) => CustodyDocActions(ref));
+
+/// The reading of a form that matches what was printed on it: a return or
+/// clearance returns every printed device unless unticked later.
+Map<String, dynamic> readingFromSnapshot(ClearanceDoc d, {bool signed = false}) {
+  final exp = d.expected;
+  String tagOf(Object? assetId) {
+    for (final a in (exp['assets'] as List?) ?? const []) {
+      if ((a as Map)['id'] == assetId) return '${a['serial'] ?? a['tag'] ?? ''}';
+    }
+    return '';
+  }
+
+  return {
+    'employee': Map<String, dynamic>.from((exp['employee'] as Map?) ?? const {}),
+    'assets': [
+      for (final a in (exp['assets'] as List?) ?? const [])
+        {
+          'id': (a as Map)['id'],
+          'tag': a['tag'] ?? '',
+          'category': a['category'] ?? '',
+          'model': a['model'] ?? '',
+          'serial': a['serial'] ?? '',
+          'returned': d.kind == ClearanceKind.returned || d.kind == ClearanceKind.clearance,
+        },
+    ],
+    'sims': [
+      for (final s in (exp['sims'] as List?) ?? const [])
+        {'provider': (s as Map)['provider'] ?? '', 'number': s['number'] ?? '', 'iccid': s['iccid'] ?? ''},
+    ],
+    'accessories': [
+      for (final x in (exp['accessories'] as List?) ?? const [])
+        {'asset_tag': tagOf((x as Map)['asset_id']), 'type': x['type'] ?? '', 'present': x['present'] != false},
+    ],
+    'signature_present': signed,
+    'missing_items_notes': '',
+  };
+}

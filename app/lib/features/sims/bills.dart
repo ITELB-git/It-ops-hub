@@ -10,6 +10,7 @@ import '../../core/di.dart';
 import '../../core/io/stored_files.dart';
 import '../../core/org/org_data.dart';
 import '../../core/security/rbac.dart';
+import '../../core/signing/e_signature.dart';
 import '../../core/storage/repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/json.dart';
@@ -394,7 +395,7 @@ class BillActions {
 
   /// Fills the payment request, prepares the e-mail to accounting with the
   /// form and the bill attached, and opens it: the person only presses Send.
-  Future<String> requestPayment(TelecomBill b, {String? company, String? account}) async {
+  Future<String> requestPayment(TelecomBill b, {String? company, String? account, SignatureMark? signature}) async {
     await _need('إعداد طلبات الصرف');
     if (b.status == BillStatus.received || b.status == BillStatus.disputed) throw StateError('راجع الفاتورة أولاً');
     if (b.amount == null || b.amount! <= 0) throw StateError('اكتب مبلغ الفاتورة');
@@ -409,7 +410,8 @@ class BillActions {
     checkFinancialApproval(data);
     final file = b.fileKey == null ? null : await ref.read(storedFilesProvider).get(b.fileKey!);
     final isImage = (b.fileMime ?? '').startsWith('image/');
-    final pdf = await buildFinancialApprovalPdf([FinancialApproval.of(data)], invoices: [isImage ? file : null]);
+    final pdf = await buildFinancialApprovalPdf([FinancialApproval.of(data, signature: signature)], invoices: [isImage ? file : null]);
+    if (signature != null) await ref.read(eSignaturesProvider).record(signature, docType: 'financial_approval', docRef: number);
     final draft = paymentRequestEmail(
       data,
       to: to,
@@ -459,10 +461,14 @@ class BillActions {
   /// One PDF with the company form of every bill given that has had a
   /// payment request (as the accounts department files them each month).
   Future<Uint8List> combinedApprovals(List<TelecomBill> bills) async {
+    final sig = ref.read(eSignaturesProvider);
     final forms = [
       for (final b in bills)
         if (b.paymentNumber != null)
-          FinancialApproval.of(paymentRequestFor(b, number: b.paymentNumber!, date: b.paymentRequestedAt?.toLocal())),
+          FinancialApproval.of(
+            paymentRequestFor(b, number: b.paymentNumber!, date: b.paymentRequestedAt?.toLocal()),
+            signature: await sig.markOf('financial_approval', b.paymentNumber!, SignerRole.requester),
+          ),
     ];
     if (forms.isEmpty) throw StateError('لا توجد فواتير أُرسل لها طلب صرف');
     return buildFinancialApprovalPdf(forms);

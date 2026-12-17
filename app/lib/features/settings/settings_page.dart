@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/signing/signature_field.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/branches.dart';
 import 'branches_manager.dart';
@@ -62,6 +63,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       padding: const EdgeInsets.all(20),
       children: [
         const PageHeader(title: 'الإعدادات', subtitle: 'الاتصال بالخادم المركزي والمستخدمين والبيانات'),
+        section('توقيعي الإلكتروني', [const MySignatureCard()]),
         section('الخادم المركزي (المزامنة بين الويندوز والهواتف)', [
           Text(
             client == null

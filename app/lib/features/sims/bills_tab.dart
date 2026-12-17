@@ -8,6 +8,8 @@ import '../../core/di.dart';
 import '../../core/io/files.dart';
 import '../../core/io/stored_files.dart';
 import '../../core/security/rbac.dart';
+import '../../core/signing/e_signature.dart';
+import '../../core/signing/signature_field.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 
@@ -365,6 +367,13 @@ class _BillPaymentState extends ConsumerState<_BillPayment> {
   late final _first = _a.paymentRequestFor(widget.bill);
   late final _account = TextEditingController(text: _first.beneficiaryAccount);
   late String? _company = widget.bill.paymentCompany;
+  final _sig = SignatureFieldController(preferSaved: true);
+
+  @override
+  void dispose() {
+    _sig.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -386,6 +395,8 @@ class _BillPaymentState extends ConsumerState<_BillPayment> {
           account: _account,
           onChanged: () => setState(() {}),
         ),
+        const SizedBox(height: 10),
+        SignatureField(title: 'توقيع مقدم الطلب', controller: _sig, allowSaved: true, height: 100),
         const SizedBox(height: 8),
         const Text(
           'سيُفتح بريد جديد موجّه لقسم الحسابات ومرفق به التصديق المالي (PDF) والفاتورة. راجعه ثم اضغط إرسال.',
@@ -396,7 +407,11 @@ class _BillPaymentState extends ConsumerState<_BillPayment> {
           icon: const Icon(Icons.outgoing_mail),
           label: const Padding(padding: EdgeInsets.all(8), child: Text('تجهيز البريد للحسابات')),
           onPressed: () async {
-            final n = await runAction(context, () => _a.requestPayment(b, company: _company, account: _account.text));
+            final me = ref.read(sessionProvider);
+            final n = await runAction(context, () async {
+              final sig = await _sig.mark(ref, signer: me?.name ?? '', role: SignerRole.requester);
+              return _a.requestPayment(b, company: _company, account: _account.text, signature: sig);
+            });
             if (n != null && context.mounted) {
               showToast(context, 'طلب الصرف $n جاهز في برنامج البريد. اضغط إرسال فقط');
               Navigator.pop(context);

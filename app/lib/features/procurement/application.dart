@@ -9,6 +9,7 @@ import '../../core/di.dart';
 import '../../core/io/stored_files.dart';
 import '../../core/storage/local_store.dart';
 import '../../core/security/rbac.dart';
+import '../../core/signing/e_signature.dart';
 import '../../core/storage/repository.dart';
 import '../devices/application.dart';
 import '../devices/domain.dart';
@@ -693,6 +694,7 @@ class ProcurementActions {
     String notes = '',
     String? company,
     String? account,
+    SignatureMark? signature,
   }) async {
     await _need('procurement.write', 'إعداد طلبات الصرف');
     if (q.invoiceKey == null) throw StateError('لم تصل فاتورة المورد بعد');
@@ -710,7 +712,8 @@ class ProcurementActions {
     final invoice = await ref.read(storedFilesProvider).get(q.invoiceKey!);
     if (invoice == null) throw StateError('تعذر تحميل ملف الفاتورة');
     final isImage = (q.invoiceMime ?? '').startsWith('image/');
-    final pdf = await buildFinancialApprovalPdf([FinancialApproval.of(data)], invoices: [isImage ? invoice : null]);
+    final pdf = await buildFinancialApprovalPdf([FinancialApproval.of(data, signature: signature)], invoices: [isImage ? invoice : null]);
+    if (signature != null) await ref.read(eSignaturesProvider).record(signature, docType: 'financial_approval', docRef: number);
     final vendorName = data.vendorName.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '_');
     final draft = paymentRequestEmail(
       data,

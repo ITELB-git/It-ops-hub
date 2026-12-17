@@ -5,12 +5,16 @@ import 'package:intl/intl.dart' as intl;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:signature/signature.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/config/org_settings.dart';
+import '../../core/di.dart';
+import '../../core/signing/e_signature.dart';
+import '../../core/signing/signature_field.dart';
+import '../../core/signing/signature_pdf.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../custody/application.dart';
 import 'application.dart';
 import 'custody.dart';
 import 'domain.dart';
@@ -28,30 +32,42 @@ class _ClearanceForm extends ConsumerStatefulWidget {
 }
 
 class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
-  final _sig = SignatureController(penStrokeWidth: 2.5, penColor: AppColors.navy, exportBackgroundColor: Colors.white);
+  final _employeeSig = SignatureFieldController();
+  final _itSig = SignatureFieldController(preferSaved: true);
   ClearanceKind _kind = ClearanceKind.clearance;
   bool _busy = false;
 
   @override
   void dispose() {
-    _sig.dispose();
+    _employeeSig.dispose();
+    _itSig.dispose();
     super.dispose();
   }
 
   Future<void> _print({required bool share}) async {
     setState(() => _busy = true);
     try {
-      final png = _sig.isNotEmpty ? await _sig.toPngBytes() : null;
-      final actions = ref.read(employeeActionsProvider);
-      if (!mounted) return;
-      final doc = await runAction(context, () => actions.recordClearance(widget.e, png, _kind));
-      final bytes = await buildClearancePdf(widget.e, ref.read(custodyProvider(widget.e.id)), _kind, png, docNumber: doc?.number);
-      final name = '${_kind.label.replaceAll(' ', '_')}_${widget.e.name}.pdf';
+      final me = ref.read(sessionProvider);
+      final e = widget.e;
+      final bytes = await runAction(context, () async {
+        final employee = await _employeeSig.mark(ref, signer: e.name, role: SignerRole.employee);
+        final it = await _itSig.mark(ref, signer: me?.name ?? '', role: SignerRole.itStaff);
+        if (employee == null) {
+          // Printed for a signature on paper: it is uploaded later.
+          final doc = await ref.read(employeeActionsProvider).recordClearance(e, _kind);
+          return buildClearancePdf(e, ref.read(custodyProvider(e.id)), _kind, it: it, docNumber: doc.number);
+        }
+        final doc = await ref.read(custodyDocActionsProvider).signOnScreen(e: e, kind: _kind, employee: employee, it: it);
+        return (await ref.read(custodyDocActionsProvider).signedFile(doc))!;
+      });
+      if (bytes == null) return;
+      final name = '${_kind.label.replaceAll(' ', '_')}_${e.name}.pdf';
       if (share) {
         await Printing.sharePdf(bytes: bytes, filename: name);
       } else {
         await Printing.layoutPdf(onLayout: (_) async => bytes, name: name, format: PdfPageFormat.a4);
       }
+      if (mounted && !_employeeSig.isEmpty) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -83,28 +99,23 @@ class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
           Pill('نواقص: ${c.missing.map((a) => a.label).join('، ')}', color: AppColors.rose),
         ],
         const SizedBox(height: 12),
-        const Text('توقيع الموظف:', style: TextStyle(fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.muted),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Signature(controller: _sig, height: 160, backgroundColor: const Color(0xFFF8FAFC)),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TextButton.icon(onPressed: _sig.clear, icon: const Icon(Icons.refresh), label: const Text('مسح التوقيع')),
-        ),
+        SignatureField(title: 'توقيع الموظف (الآن على الشاشة)', controller: _employeeSig),
         const SizedBox(height: 8),
+        SignatureField(title: 'توقيع موظف تقنية المعلومات', controller: _itSig, allowSaved: true, height: 110),
+        const SizedBox(height: 6),
+        const Text(
+          'إذا وقّع الموظف على الشاشة يُحفظ النموذج موقّعاً فوراً بانتظار الاعتماد، دون طباعة ورفع. '
+          'وإن تُرك توقيعه فارغاً يُطبع للتوقيع على الورق ثم يُرفع من صفحة نماذج العهد.',
+          style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
               child: FilledButton.icon(
                 onPressed: _busy ? null : () => _print(share: false),
                 icon: const Icon(Icons.print),
-                label: const Text('طباعة A4'),
+                label: const Text('حفظ وطباعة'),
               ),
             ),
             const SizedBox(width: 8),
@@ -122,7 +133,14 @@ class _ClearanceFormState extends ConsumerState<_ClearanceForm> {
   }
 }
 
-Future<Uint8List> buildClearancePdf(Employee e, Custody c, ClearanceKind kind, Uint8List? signature, {String? docNumber}) async {
+Future<Uint8List> buildClearancePdf(
+  Employee e,
+  Custody c,
+  ClearanceKind kind, {
+  SignatureMark? employee,
+  SignatureMark? it,
+  String? docNumber,
+}) async {
   final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-400.ttf'));
   final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-700.ttf'));
   final theme = pw.ThemeData.withFont(base: regular, bold: bold);
@@ -234,20 +252,8 @@ Future<Uint8List> buildClearancePdf(Employee e, Custody c, ClearanceKind kind, U
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              pw.Column(
-                children: [
-                  if (signature != null) pw.Image(pw.MemoryImage(signature), height: 70, width: 200),
-                  pw.Container(width: 200, height: 1, color: PdfColors.grey600),
-                  pw.Text('توقيع الموظف'),
-                ],
-              ),
-              pw.Column(
-                children: [
-                  pw.SizedBox(height: 70),
-                  pw.Container(width: 200, height: 1, color: PdfColors.grey600),
-                  pw.Text('مدير تقنية المعلومات'),
-                ],
-              ),
+              pdfSignature(employee, 'توقيع الموظف'),
+              pdfSignature(it, it == null ? 'قسم تقنية المعلومات' : 'قسم تقنية المعلومات: ${it.signer}'),
             ],
           ),
         ],

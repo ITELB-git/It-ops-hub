@@ -25,6 +25,7 @@ The `service_role` key is never placed in the app.
 | `backend/supabase/migrations/20261217000010_sim_types.sql` | SIM type `gps` |
 | `backend/supabase/migrations/20261217000011_telecom_bills.sql` | Monthly internet / SIM bills `telecom_bills`, `vendors.bill_service`, e-mail channel in `inbound_messages`, (company form columns reserved, dropped in 000012) |
 | `backend/supabase/migrations/20261217000012_financial_approval.sql` | Company payment form "تصديق مالي": `vendors.bank_account` / `payment_company`, `payment_company` / `payment_account` on `telecom_bills` and `vendor_inquiries` |
+| `backend/supabase/migrations/20261217000013_e_signatures.sql` | Signing on the spot or with a saved e-signature: `it_users.signature_*` + `set_my_signature()`, append-only `document_signatures` evidence, storage `signatures/` |
 
 The first schema (`20261216000001_init.sql`) was removed. It was never deployed.
 

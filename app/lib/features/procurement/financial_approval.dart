@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../core/config/app_config.dart';
 import '../../core/config/org_settings.dart';
 import '../../core/org/org_data.dart';
+import '../../core/signing/e_signature.dart';
 import 'payment_request.dart';
 
 /// The company's own payment request form ("تصديق مالي"), as the accounts
@@ -186,10 +187,11 @@ class FinancialApproval {
     required this.purpose,
     this.attachments = const ['فاتورة'],
     this.reference = '',
+    this.signature,
   });
 
   /// Builds the form from a payment request.
-  factory FinancialApproval.of(PaymentRequestData p) => FinancialApproval(
+  factory FinancialApproval.of(PaymentRequestData p, {SignatureMark? signature}) => FinancialApproval(
     company: p.company,
     date: p.date,
     requester: p.preparedBy,
@@ -200,6 +202,7 @@ class FinancialApproval {
     purpose: p.statement,
     attachments: p.attachments,
     reference: p.number,
+    signature: signature,
   );
 
   final String company;
@@ -214,6 +217,9 @@ class FinancialApproval {
 
   /// The app's request number (PR-YYYY-NNNNN), printed small at the foot.
   final String reference;
+
+  /// The requester's signature, signed on screen or their saved one.
+  final SignatureMark? signature;
 
   String get amountInDigits => '${_digits.format(amount)} ${currencyName(currency)}'.trim();
   String get amountInWords => amountInArabicWords(amount, currency);
@@ -289,7 +295,16 @@ Future<Uint8List> buildFinancialApprovalPdf(List<FinancialApproval> forms, {List
             pw.Row(
               children: [
                 pw.Expanded(child: line('اسم مقدم الطلب', f.requester)),
-                pw.Expanded(child: line('توقيع مقدم الطلب', '.................................')),
+                pw.Expanded(
+                  child: f.signature == null
+                      ? line('توقيع مقدم الطلب', '.................................')
+                      : pw.Row(
+                          children: [
+                            pw.Text('توقيع مقدم الطلب : ', style: label),
+                            pw.Image(pw.MemoryImage(f.signature!.png), height: 34, width: 120, fit: pw.BoxFit.contain),
+                          ],
+                        ),
+                ),
               ],
             ),
             line('المبلغ بالأرقام', f.amountInDigits),
@@ -311,6 +326,8 @@ Future<Uint8List> buildFinancialApprovalPdf(List<FinancialApproval> forms, {List
             signature('المدير المالي'),
             signature('المدير العام'),
             pw.Spacer(),
+            if (f.signature != null)
+              pw.Text('توقيع مقدم الطلب: ${f.signature!.stamp}', style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey600)),
             if (f.reference.isNotEmpty && f.reference != '—')
               pw.Text('مرجع ${AppConfig.appName}: ${f.reference}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
           ],

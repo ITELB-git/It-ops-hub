@@ -8,6 +8,7 @@ import 'package:it_ops_hub/core/di.dart';
 import 'package:it_ops_hub/core/io/xlsx.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
+import 'package:it_ops_hub/core/signing/e_signature.dart';
 import 'package:it_ops_hub/core/storage/local_store_native.dart';
 import 'package:it_ops_hub/core/storage/repository.dart';
 import 'package:it_ops_hub/features/alerts/alerts.dart';
@@ -238,6 +239,38 @@ void main() {
         expect(ev.summary, contains(emp.name));
         expect(ev.summary, contains('النواقص: شاحن'));
       }
+    });
+
+    test('signed on the screen: employee live, IT with the saved signature; evidence kept', () async {
+      final c = await _signedIn(AppRole.itManager);
+      final emp = c.read(employeesRepo).list().firstWhere((e) => c.read(devicesRepo).list().any((d) => d.assignedEmployeeId == e.id));
+      final png = base64Decode(_png1x1);
+      final sig = c.read(eSignaturesProvider);
+      await expectLater(sig.savedMark(SignerRole.itStaff), throwsStateError); // nothing saved yet
+      await sig.saveMine(png);
+      expect(await sig.mine(), png);
+      final it = await sig.savedMark(SignerRole.itStaff);
+      expect(it.method, SignMethod.saved);
+      final employee = SignatureMark(png: png, signer: emp.name, role: SignerRole.employee, method: SignMethod.live);
+      final a = c.read(custodyDocActionsProvider);
+      var doc = await a.signOnScreen(e: emp, kind: ClearanceKind.clearance, employee: employee, it: it);
+      expect(doc.status, ClearanceStatus.extracted);
+      expect(doc.signedFileMime, 'application/pdf');
+      expect(doc.extracted!['signature_present'], isTrue);
+      expect(String.fromCharCodes((await a.signedFile(doc))!.take(4)), '%PDF');
+      final marks = sig.forDoc('custody', doc.id);
+      expect(marks.map((m) => m.role), unorderedEquals([SignerRole.employee, SignerRole.itStaff]));
+      final byEmployee = marks.firstWhere((m) => m.role == SignerRole.employee);
+      expect(byEmployee.employeeId, emp.id);
+      expect(byEmployee.method, SignMethod.live);
+      expect(byEmployee.imageSha256, employee.sha256);
+      expect(marks.firstWhere((m) => m.role == SignerRole.itStaff).method, SignMethod.saved);
+      // Straight to verification and approval: the devices come back.
+      doc = await a.verify(doc);
+      doc = await a.approve(doc);
+      expect(c.read(devicesRepo).list().where((d) => d.assignedEmployeeId == emp.id), isEmpty);
+      await sig.deleteMine();
+      expect(await sig.mine(), isNull);
     });
 
     test('help desk cannot approve', () async {
@@ -886,7 +919,9 @@ void main() {
     await expectLater(a.requestPayment(b), throwsStateError); // company not chosen, no account
     OrgData.saveLookupLabels('company', ['الشركة التجريبية للتجارة', 'الشركة التجريبية للخدمات']);
     final company = OrgData.options('company').keys.last;
-    final n = await a.requestPayment(b, company: company, account: '2222-3333 – البنك التجريبي');
+    final mark = SignatureMark(png: png, signer: 'm', role: SignerRole.requester, method: SignMethod.live);
+    final n = await a.requestPayment(b, company: company, account: '2222-3333 – البنك التجريبي', signature: mark);
+    expect((await c.read(eSignaturesProvider).markOf('financial_approval', n, SignerRole.requester))!.sha256, mark.sha256);
     expect(n, startsWith('PR-'));
     final saved = c.read(billsRepo).byId(b.id)!;
     expect(saved.paymentCompany, company);

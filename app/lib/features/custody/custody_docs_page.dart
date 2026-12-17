@@ -8,6 +8,8 @@ import 'package:printing/printing.dart';
 
 import '../../core/di.dart';
 import '../../core/io/files.dart';
+import '../../core/signing/e_signature.dart';
+import '../../core/signing/signature_field.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../employees/custody.dart';
@@ -441,6 +443,13 @@ class _ReviewState extends ConsumerState<_Review> {
       doc: doc,
       file: _file,
       onUpload: doc.isOpen && (u?.canCode('custody.write') ?? false) ? () => uploadAndReview(context, ref, doc: doc) : null,
+      onSign: doc.isOpen && e != null && (u?.canCode('custody.write') ?? false)
+          ? () => showAdaptiveForm<void>(
+              context,
+              title: 'توقيع ${doc.kind.label} — ${e.name}',
+              builder: (_) => _SignNow(doc: doc, employee: e),
+            )
+          : null,
     );
     final right = _editing
         ? _ReadingForm(doc: doc, onDone: () => setState(() => _editing = false))
@@ -534,11 +543,59 @@ class _Stepper extends StatelessWidget {
   }
 }
 
+/// The employee signs a printed form on the screen instead of on paper.
+class _SignNow extends ConsumerStatefulWidget {
+  const _SignNow({required this.doc, required this.employee});
+  final ClearanceDoc doc;
+  final Employee employee;
+  @override
+  ConsumerState<_SignNow> createState() => _SignNowState();
+}
+
+class _SignNowState extends ConsumerState<_SignNow> {
+  final _employee = SignatureFieldController();
+  final _it = SignatureFieldController(preferSaved: true);
+
+  @override
+  void dispose() {
+    _employee.dispose();
+    _it.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SignatureField(title: 'توقيع ${widget.employee.name}', controller: _employee),
+      const SizedBox(height: 8),
+      SignatureField(title: 'توقيع موظف تقنية المعلومات', controller: _it, allowSaved: true, height: 110),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        icon: const Icon(Icons.verified_outlined),
+        label: const Text('حفظ النموذج موقّعاً'),
+        onPressed: () async {
+          final me = ref.read(sessionProvider);
+          final ok = await runAction(context, () async {
+            final emp = await _employee.mark(ref, signer: widget.employee.name, role: SignerRole.employee);
+            if (emp == null) throw StateError('يجب أن يوقّع الموظف داخل المربع');
+            final it = await _it.mark(ref, signer: me?.name ?? '', role: SignerRole.itStaff);
+            await ref.read(custodyDocActionsProvider).signOnScreen(doc: widget.doc, e: widget.employee, employee: emp, it: it);
+            return true;
+          }, success: 'حُفظ النموذج موقّعاً على الشاشة. راجعه ثم اعتمده');
+          if (ok == true && context.mounted) Navigator.pop(context);
+        },
+      ),
+    ],
+  );
+}
+
 class _Preview extends StatelessWidget {
-  const _Preview({required this.doc, required this.file, this.onUpload});
+  const _Preview({required this.doc, required this.file, this.onUpload, this.onSign});
   final ClearanceDoc doc;
   final Future<Uint8List?>? file;
   final VoidCallback? onUpload;
+  final VoidCallback? onSign;
 
   @override
   Widget build(BuildContext context) {
@@ -551,8 +608,17 @@ class _Preview extends StatelessWidget {
             const SizedBox(height: 8),
             const Text('لم تُرفع النسخة الموقّعة بعد', style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 12),
-            if (onUpload != null)
-              FilledButton.icon(onPressed: onUpload, icon: const Icon(Icons.upload_file), label: const Text('رفع الموقّع')),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                if (onSign != null)
+                  FilledButton.icon(onPressed: onSign, icon: const Icon(Icons.draw_outlined), label: const Text('توقيع على الشاشة الآن')),
+                if (onUpload != null)
+                  OutlinedButton.icon(onPressed: onUpload, icon: const Icon(Icons.upload_file), label: const Text('رفع الموقّع ورقياً')),
+              ],
+            ),
           ],
         ),
       );

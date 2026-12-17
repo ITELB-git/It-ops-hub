@@ -380,3 +380,22 @@ select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333'
 select count(*) from telecom_bills;
 reset role;
 select set_config('request.jwt.claim.sub','',false);
+\echo '== 32 e-signatures: own saved signature only, placed signatures never change'
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
+\echo '   saved signature outside own folder (expect ERROR)'
+select set_my_signature('signatures/11111111-1111-1111-1111-111111111111/sig.png', repeat('a',64));
+select set_my_signature('signatures/'||(current_it_user()).id||'/sig.png', repeat('a',64));
+select signature_key like 'signatures/%' as saved from it_users where id=(current_it_user()).id;
+insert into document_signatures (id, doc_type, doc_ref, signer_role, signer_name, it_user_id, method, image_key, image_sha256)
+  values ('d5000000-0000-0000-0000-000000000032','custody','doc-1','it_staff','someone else','11111111-1111-1111-1111-111111111111',
+          'saved','signatures/docs/x.png', repeat('b',64))
+  returning it_user_id = (current_it_user()).id as owner_forced, created_by_it_id is not null as stamped;
+update document_signatures set signer_name='changed', image_sha256=repeat('c',64) where id='d5000000-0000-0000-0000-000000000032'
+  returning signer_name, image_sha256 = repeat('b',64) as unchanged;
+\echo '   help desk cannot place a custody signature without custody.write (expect ERROR)'
+select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false);
+insert into document_signatures (doc_type, doc_ref, signer_role, signer_name, method, image_key, image_sha256)
+  values ('custody','doc-2','employee','x','live','signatures/docs/y.png', repeat('d',64));
+reset role;
+select set_config('request.jwt.claim.sub','',false);

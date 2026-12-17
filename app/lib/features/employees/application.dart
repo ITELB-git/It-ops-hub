@@ -1,6 +1,3 @@
-import 'dart:typed_data';
-
-import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/branches.dart';
@@ -174,37 +171,17 @@ class EmployeeActions {
     return v;
   }
 
-  /// Records a custody form signed on screen. The signature image is stored
-  /// with its SHA-256 so any later change to the file can be detected. The
-  /// form then waits for approval (status "uploaded").
-  Future<ClearanceDoc> recordClearance(Employee e, Uint8List? signaturePng, ClearanceKind kind) async {
+  /// Records a custody form printed for a signature on paper (the signed
+  /// scan is uploaded later from the custody forms page).
+  Future<ClearanceDoc> recordClearance(Employee e, ClearanceKind kind) async {
     final u = ref.read(sessionProvider);
-    final client = ref.read(supabaseProvider);
-    final id = newId();
-    String? key;
-    String? sha;
-    if (signaturePng != null) {
-      sha = crypto.sha256.convert(signaturePng).toString();
-      key = 'clearance_docs/$id/signature.png';
-      if (client != null) {
-        try {
-          await client.storage.from('signed-forms').uploadBinary(key, signaturePng);
-        } catch (_) {
-          // offline: the PDF still embeds the signature; the hash is kept for later upload
-        }
-      }
-    }
     final custody = ref.read(custodyProvider(e.id));
     final d = ClearanceDoc(
-      id: id,
+      id: newId(),
       employeeId: e.id,
       kind: kind,
-      status: signaturePng == null ? ClearanceStatus.printed : ClearanceStatus.uploaded,
-      expected: {...custody.snapshot(e), 'signed_on_screen': signaturePng != null, 'by': u?.name},
-      signedFileKey: key,
-      signedFileSha256: sha,
-      signedFileMime: signaturePng == null ? null : 'image/png',
-      signatureDetected: signaturePng == null ? null : true,
+      status: ClearanceStatus.printed,
+      expected: {...custody.snapshot(e), 'by': u?.name},
       createdAt: DateTime.now(),
     );
     ref.read(clearanceRepo).save(d);

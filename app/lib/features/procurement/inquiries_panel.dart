@@ -6,6 +6,8 @@ import '../../core/di.dart';
 import '../../core/io/files.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../../core/signing/e_signature.dart';
+import '../../core/signing/signature_field.dart';
 import 'application.dart';
 import 'domain.dart';
 import 'financial_approval_fields.dart';
@@ -285,6 +287,14 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
   final _notes = TextEditingController();
   final _account = TextEditingController();
   String? _company;
+  final _sig = SignatureFieldController(preferSaved: true);
+
+  @override
+  void dispose() {
+    _sig.dispose();
+    super.dispose();
+  }
+
   String? _filled;
   bool _reading = false;
 
@@ -411,6 +421,8 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
           account: _account,
           onChanged: () => setState(() {}),
         ),
+        const SizedBox(height: 10),
+        SignatureField(title: 'توقيع مقدم الطلب', controller: _sig, allowSaved: true, height: 100),
         const SizedBox(height: 12),
         TextField(
           controller: _notes,
@@ -430,13 +442,14 @@ class _PaymentRequestFormState extends ConsumerState<PaymentRequestForm> {
             final amount = double.tryParse(_amount.text.replaceAll(',', '').trim()) ?? 0;
             final n = await runAction(
               context,
-              () => a.sendPaymentRequest(
+              () async => a.sendPaymentRequest(
                 q,
                 amount: amount,
                 currency: _currency.text.trim(),
                 notes: _notes.text,
                 company: _company,
                 account: _account.text,
+                signature: await _sig.mark(ref, signer: ref.read(sessionProvider)?.name ?? '', role: SignerRole.requester),
               ),
             );
             if (n != null && context.mounted) {
