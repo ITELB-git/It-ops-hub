@@ -264,7 +264,11 @@ class CustodyDocActions {
     Device? deviceFor(Map<String, dynamic> x) {
       final s = _norm(x['serial'] ?? x['asset_tag']);
       final t = _norm(x['tag'] ?? x['asset_tag']);
-      return devices.where((d) => (s.isNotEmpty && _norm(d.serial) == s) || (t.isNotEmpty && _norm(d.code) == t)).firstOrNull;
+      return devices
+          .where(
+            (d) => (x['id'] != null && x['id'] == d.id) || (s.isNotEmpty && _norm(d.serial) == s) || (t.isNotEmpty && _norm(d.code) == t),
+          )
+          .firstOrNull;
     }
 
     // Accessories: the signed copy is the reference.
@@ -284,10 +288,23 @@ class CustodyDocActions {
     final returning = doc.kind == ClearanceKind.returned || doc.kind == ClearanceKind.clearance;
     if (returning && e != null) {
       final actions = ref.read(employeeActionsProvider);
+      // A return form returns the devices printed on it, unless the signed
+      // copy says a device was kept (returned: false).
+      final printed = {for (final a in _list(doc.expected, 'assets')) ?deviceFor(a)?.id};
       for (final d in devices) {
         final x = _list(found, 'assets').where((a) => deviceFor(a)?.id == d.id).firstOrNull;
-        if (doc.kind == ClearanceKind.clearance || x?['returned'] == true) {
-          await actions.takeBack(e, device: d, missing: '${found['missing_items_notes'] ?? ''}');
+        final back = switch (doc.kind) {
+          ClearanceKind.clearance => true,
+          _ => x?['returned'] == true || (x?['returned'] != false && (x != null || printed.contains(d.id))),
+        };
+        if (back) {
+          final condition = '${x?['condition'] ?? ''}'.trim();
+          await actions.takeBack(
+            e,
+            device: d,
+            missing: '${found['missing_items_notes'] ?? ''}',
+            details: ['بنموذج ${doc.number ?? doc.kind.label}', if (condition.isNotEmpty) 'الحالة عند الاستلام: $condition'].join(' • '),
+          );
         }
       }
       if (doc.kind == ClearanceKind.clearance) {

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/branches.dart';
 import '../../core/di.dart';
 import '../../core/security/rbac.dart';
 import '../../core/storage/repository.dart';
@@ -10,6 +11,9 @@ import '../devices/domain.dart';
 import '../sims/domain.dart';
 import 'custody.dart';
 import 'domain.dart';
+
+/// Where returned devices go: the IT department's store at the device's branch.
+const itStoreLocation = 'مخزن قسم التقنية';
 
 class EmployeeActions {
   EmployeeActions(this.ref);
@@ -47,9 +51,34 @@ class EmployeeActions {
   }
 
   /// Takes an asset or SIM back to stock and records the movement with the accessories state.
-  Future<void> takeBack(Employee e, {Device? device, Sim? sim, String missing = ''}) async {
+  /// Takes a device or SIM back from [e]. A device goes back to the IT
+  /// department's store at the branch where it is, and its history records
+  /// who received it, from whom, and what was missing ([details]).
+  Future<void> takeBack(Employee e, {Device? device, Sim? sim, String missing = '', String details = ''}) async {
     final u = await requirePermission(ref, Permission.editAssets, 'استلام عهدة');
-    if (device != null) ref.read(devicesRepo).save(device.copyWith(clearEmployee: true, status: AssetStatus.inStock));
+    if (device != null) {
+      ref.read(devicesRepo).save(device.copyWith(clearEmployee: true, status: AssetStatus.inStock, location: itStoreLocation));
+      final extra = [
+        if (missing.trim().isNotEmpty) 'النواقص: ${missing.trim()}',
+        if (details.trim().isNotEmpty) details.trim(),
+      ].join(' • ');
+      ref
+          .read(assetEventsRepo)
+          .save(
+            AssetEvent(
+              id: newId(),
+              assetId: device.id,
+              type: AssetEventType.returned,
+              summary:
+                  'استُلم من ${e.name} وأُعيد إلى $itStoreLocation في ${Branches.label(device.branch)}${extra.isEmpty ? '' : ' — $extra'}',
+              details: {'from_employee': e.id, 'missing': missing.trim(), 'location_before': device.location},
+              branch: device.branch,
+              employeeId: e.id,
+              byItUserId: u.id,
+              at: DateTime.now(),
+            ),
+          );
+    }
     if (sim != null) ref.read(simsRepo).save(sim.copyWith(clearEmployee: true, status: SimStatus.inactive));
     _movement(e, 'return', device: device, sim: sim, by: u.id, missing: missing);
     await ref.read(auditServiceProvider).log(u, 'استلام عهدة', '${e.name}: ${device?.label ?? '${sim?.providerLabel} ${sim?.number}'}');

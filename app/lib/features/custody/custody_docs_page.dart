@@ -925,7 +925,8 @@ class _ReadingFormState extends ConsumerState<_ReadingForm> {
                   'category': a['category'] ?? '',
                   'model': a['model'] ?? '',
                   'serial': a['serial'] ?? '',
-                  'returned': false,
+                  // A return form returns what was printed on it unless unticked.
+                  'returned': d.kind == ClearanceKind.returned || d.kind == ClearanceKind.clearance,
                 },
             ],
             'sims': [

@@ -234,7 +234,7 @@ class Device implements Entity {
     if (createdAt != null) 'created_at': createdAt!.toUtc().toIso8601String(),
   };
 
-  Device copyWith({String? assignedEmployeeId, bool clearEmployee = false, AssetStatus? status}) => Device(
+  Device copyWith({String? assignedEmployeeId, bool clearEmployee = false, AssetStatus? status, String? location}) => Device(
     id: id,
     code: code,
     category: category,
@@ -242,7 +242,7 @@ class Device implements Entity {
     model: model,
     serial: serial,
     branch: branch,
-    location: location,
+    location: location ?? this.location,
     specs: specs,
     osType: osType,
     ssid: ssid,

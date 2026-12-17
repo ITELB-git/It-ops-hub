@@ -207,6 +207,38 @@ void main() {
       expect(c.read(movementsRepo).list().any((m) => m.docId == doc.id && m.action == 'clearance'), isTrue);
     });
 
+    test('an approved return form puts the devices back in the IT store of their branch', () async {
+      final c = await _signedIn(AppRole.itManager);
+      final emp = c.read(employeesRepo).list().firstWhere((e) => c.read(devicesRepo).list().any((d) => d.assignedEmployeeId == e.id));
+      final held = c.read(devicesRepo).list().where((d) => d.assignedEmployeeId == emp.id).toList();
+      final a = c.read(custodyDocActionsProvider);
+      var doc = await a.uploadSigned(employee: emp, kind: ClearanceKind.returned, fileName: 'r.jpg', bytes: Uint8List.fromList([1]));
+      final exp = doc.expected;
+      // The signed copy lists the devices without ticking anything: a return form returns them.
+      doc = await a.saveReading(doc, {
+        'employee': exp['employee'],
+        'assets': [
+          for (final d in held) {'id': d.id, 'tag': d.code, 'serial': d.serial, 'model': d.model},
+        ],
+        'sims': exp['sims'],
+        'accessories': [],
+        'missing_items_notes': 'شاحن',
+        'signature_present': true,
+      }, provider: 'manual');
+      doc = await a.verify(doc);
+      doc = await a.approve(doc);
+      for (final d0 in held) {
+        final d = c.read(devicesRepo).byId(d0.id)!;
+        expect(d.assignedEmployeeId, isNull);
+        expect(d.status, AssetStatus.inStock);
+        expect(d.location, itStoreLocation);
+        expect(d.branch, d0.branch);
+        final ev = c.read(assetEventsRepo).list().where((e) => e.assetId == d.id && e.type == AssetEventType.returned).single;
+        expect(ev.summary, contains(emp.name));
+        expect(ev.summary, contains('النواقص: شاحن'));
+      }
+    });
+
     test('help desk cannot approve', () async {
       final c = await _signedIn(AppRole.helpDesk);
       final emp = c.read(employeesRepo).list().first;
