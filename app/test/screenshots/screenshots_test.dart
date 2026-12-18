@@ -30,6 +30,11 @@ import 'package:it_ops_hub/core/routing/app_router.dart';
 import 'package:it_ops_hub/core/security/auth_service.dart';
 import 'package:it_ops_hub/core/security/rbac.dart';
 import 'package:it_ops_hub/core/storage/local_store_native.dart';
+import 'package:it_ops_hub/core/io/xlsx.dart';
+import 'package:it_ops_hub/core/widgets/common.dart';
+import 'package:it_ops_hub/features/reports/data_io.dart';
+import 'package:it_ops_hub/features/reports/reports_page.dart';
+import 'package:it_ops_hub/features/reports/smart_import_view.dart';
 
 import '../fixtures/sample_data.dart';
 
@@ -483,6 +488,52 @@ void main() {
       }
       await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/en_${entry.key}_login.png'));
       await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final entry in cases.entries) {
+    testWidgets('screenshots smart import ${entry.key}', (tester) async {
+      await tester.runAsync(_loadFonts);
+      await initializeDateFormatting();
+      tester.view.physicalSize = entry.value;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = SqliteLocalStore.memory();
+      await tester.runAsync(() => _seed(store));
+      final c = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+      await tester.runAsync(
+        () => c
+            .read(sessionProvider.notifier)
+            .signIn(LocalAuthService(store).users.firstWhere((u) => u['role'] == 'it_manager')['id'] as String, '1234'),
+      );
+      await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const ItmsApp()));
+      await tester.pumpAndSettle();
+      c.read(routerProvider).go('/reports');
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_reports_smart.png'));
+      // An ERP export with English columns, a title row, furniture and a total line.
+      final bytes = Xlsx.write({
+        'Assets': [
+          ['Fixed assets report'],
+          ['Asset Code', 'Asset Name', 'Category', 'Serial Number', 'Assigned To', 'State', 'Branch', 'Purchase Value'],
+          ['FA-201', 'Dell Latitude 5440', 'Computer / Laptop', 'SN-201', 'EMP-01', 'In Use', 'HQ', '1200'],
+          ['FA-202', 'Office chair', 'Furniture', 'CH-9', '', 'In Use', 'HQ', '90'],
+          ['FA-203', 'HP LaserJet M404', 'Printers', 'PR-7', '', 'Available', 'Atlantis', '300'],
+          ['FA-204', 'Toyota Hilux', 'Vehicles', 'VIN-1', '', 'Active', 'HQ', '30000'],
+          ['Total', '', '', '', '', '', '', '31590'],
+        ],
+      });
+      final sheets = c.read(dataIoProvider).analyzeAny('assets_export.xlsx', bytes);
+      final ctx = tester.element(find.byType(ReportsPage));
+      showAdaptiveForm(
+        ctx,
+        title: 'الاستيراد الذكي — assets_export.xlsx',
+        builder: (_) => SmartImportView(file: 'assets_export.xlsx', sheets: sheets),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('ربط الأعمدة'));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ItmsApp), matchesGoldenFile('out/${entry.key}_smart_import.png'));
     });
   }
 }

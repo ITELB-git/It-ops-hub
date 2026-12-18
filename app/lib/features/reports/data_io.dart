@@ -14,6 +14,7 @@ import '../devices/domain.dart';
 import '../employees/domain.dart';
 import '../licenses/domain.dart';
 import '../sims/domain.dart';
+import 'smart_import.dart';
 
 /// Data sets that can be exported to Excel (and imported, except tickets).
 enum DataSet {
@@ -65,8 +66,11 @@ final _date = intl.DateFormat('yyyy-MM-dd');
 
 /// One row of an import, checked before anything is written.
 class ImportRow {
-  ImportRow(this.line, this.values, this.entity, this.errors, {this.updates = false});
+  ImportRow(this.line, this.values, this.entity, this.errors, {this.updates = false, this.notes = const []});
   final int line;
+
+  /// Changes made so the row fits (smart import), shown before saving.
+  final List<String> notes;
   final Map<String, String> values;
   final Entity? entity;
   final List<String> errors;
@@ -75,10 +79,16 @@ class ImportRow {
 }
 
 class ImportPreview {
-  ImportPreview(this.set, this.file, this.rows);
+  ImportPreview(this.set, this.file, this.rows, {this.skipped = const [], this.sheet});
   final DataSet set;
   final String file;
   final List<ImportRow> rows;
+
+  /// Rows the smart import left out because they do not fit the app.
+  final List<SkippedRow> skipped;
+
+  /// Sheet name (smart import), for the review.
+  final String? sheet;
   int get valid => rows.where((r) => r.ok).length;
   int get invalid => rows.length - valid;
 }
@@ -246,6 +256,71 @@ class DataIo {
     final n = num.tryParse(s);
     if (n != null && n > 20000 && n < 80000) return DateTime(1899, 12, 30).add(Duration(days: n.toInt())); // Excel serial date
     return DateTime.tryParse(s.replaceAll('/', '-'));
+  }
+
+  // ------------------------------------------------------------ smart import
+  static const _smartMeta = 'import.smart.maps';
+
+  Map<String, Map<String, dynamic>> _remembered() {
+    final raw = ref.read(storeProvider).meta(_smartMeta);
+    if (raw == null) return {};
+    try {
+      return {for (final e in (jsonDecode(raw) as Map).entries) '${e.key}': Map<String, dynamic>.from(e.value as Map)};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Reads any Excel / CSV / JSON file and guesses what each sheet holds.
+  List<SmartSheet> analyzeAny(String fileName, Uint8List bytes) =>
+      SmartImport.analyze(SmartImport.readAny(fileName, bytes), remembered: _remembered());
+
+  /// Keeps the person's column choices for the next file with the same columns.
+  void rememberMapping(SmartSheet sheet) {
+    final all = _remembered();
+    all[sheet.signature] = {
+      'set': sheet.set?.name,
+      'map': {for (final e in sheet.mapping.entries) '${e.key}': e.value},
+    };
+    while (all.length > 30) {
+      all.remove(all.keys.first);
+    }
+    ref.read(storeProvider).setMeta(_smartMeta, jsonEncode(all));
+  }
+
+  /// Checks a smart sheet as an import. [alsoEmployees] are employee codes or
+  /// names that another sheet of the same file adds.
+  ImportPreview smartPreview(String file, SmartSheet sheet, {required String defaultBranch, Set<String> alsoEmployees = const {}}) {
+    final emps = ref.read(employeesRepo).list();
+    final existing = {
+      for (final e in emps) ...[e.name, if (e.code != null) e.code!],
+    };
+    final known = {...existing, ...alsoEmployees};
+    final built = SmartImport.build(sheet, defaultBranch: defaultBranch, branchOf: OrgData.siteCodeFor, hasEmployee: known.contains);
+    final set = sheet.set!;
+    final rows = <ImportRow>[];
+    for (final (line, v) in built.rows) {
+      final notes = [...?built.notes[line]];
+      final holder = v['الرقم الوظيفي للموظف'];
+      // A holder this file adds is linked when the employees are saved first.
+      final later = holder != null && holder.isNotEmpty && !existing.contains(holder);
+      if (later) notes.add('يُربط بالموظف «$holder» بعد استيراده من نفس الملف');
+      final r = _check(set, line, later ? {...v, 'الرقم الوظيفي للموظف': ''} : v);
+      rows.add(ImportRow(r.line, r.values, r.entity, r.errors, updates: r.updates, notes: notes));
+    }
+    return ImportPreview(set, file, rows, skipped: built.skipped, sheet: sheet.name);
+  }
+
+  /// Employee codes and names a smart sheet of employees would add.
+  static Set<String> employeeKeys(SmartSheet sheet) {
+    if (sheet.set != DataSet.employees) return const {};
+    final out = <String>{};
+    for (final r in sheet.rows) {
+      sheet.mapping.forEach((c, f) {
+        if ((f == 'الرقم الوظيفي' || f == 'الاسم') && c < r.length && r[c].trim().isNotEmpty) out.add(r[c].trim());
+      });
+    }
+    return out;
   }
 
   ImportRow _check(DataSet set, int line, Map<String, String> v) {

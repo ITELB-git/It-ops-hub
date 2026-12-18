@@ -12,6 +12,7 @@ import '../../core/widgets/common.dart';
 import '../employees/custody.dart';
 import 'data_io.dart';
 import 'pdf_reports.dart';
+import 'smart_import_view.dart';
 import '../../core/i18n/text.dart';
 
 class ReportsPage extends ConsumerStatefulWidget {
@@ -57,6 +58,22 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       return;
     }
     await showAdaptiveForm(context, title: 'مراجعة الاستيراد — ${f.$1}', builder: (_) => _ImportReview(previews));
+    if (mounted) setState(() {});
+  });
+
+  Future<void> _smartImport() => _run(() async {
+    final f = await pickBytes(['xlsx', 'xlsm', 'csv', 'tsv', 'txt', 'json'], title: 'اختر الملف: Excel أو CSV أو تصدير من نظام ERP');
+    if (f == null || !mounted) return;
+    final sheets = ref.read(dataIoProvider).analyzeAny(f.$1, f.$2);
+    if (sheets.isEmpty) {
+      showToast(context, 'الملف فارغ أو لا يمكن قراءته', error: true);
+      return;
+    }
+    await showAdaptiveForm(
+      context,
+      title: 'الاستيراد الذكي — ${f.$1}',
+      builder: (_) => SmartImportView(file: f.$1, sheets: sheets),
+    );
     if (mounted) setState(() {});
   });
 
@@ -260,12 +277,39 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       ),
     );
 
+    final smart = Panel(
+      title: 'الاستيراد الذكي',
+      icon: Icons.auto_awesome_rounded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'ارفع أي ملف: Excel أو CSV أو تصدير من نظام ERP (Odoo، SAP...) بأعمدته كما هي. يتعرّف البرنامج على الأعمدة '
+            'ونوع البيانات (أجهزة، موظفون، شرائح، تراخيص)، ويأخذ فقط ما يناسب التطبيق ويتجاهل الباقي (مثل الأثاث والسيارات '
+            'وسطور الإجمالي)، ويضع كل صف في مكانه. تراجع الربط قبل الحفظ، ويتذكر البرنامج اختيارك للملفات المشابهة.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.muted),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.icon(
+              onPressed: !canImport || _busy ? null : _smartImport,
+              icon: const Icon(Icons.auto_awesome_rounded),
+              label: Text(canImport ? 'استيراد ذكي من أي ملف' : 'لا تملك صلاحية الاستيراد'),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const PageHeader(title: 'التقارير والاستيراد', subtitle: 'تقارير PDF للإدارة، وتصدير البيانات واستيرادها عبر Excel'),
         if (_busy) const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
         reports,
+        const SizedBox(height: 12),
+        smart,
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, c) {

@@ -25,7 +25,10 @@ def dart(s):
 
 
 def scan(src):
-    """Yields every quoted string literal, interpolations replaced by {n}."""
+    """Yields every quoted string literal, interpolations replaced by {n}.
+    Text between `// i18n-skip-start` and `// i18n-skip-end` is not shown
+    to people (matching words) and is left out."""
+    src = re.sub(r'// i18n-skip-start.*?// i18n-skip-end', '', src, flags=re.S)
     i, n = 0, len(src)
     pending = []
     while i < n:

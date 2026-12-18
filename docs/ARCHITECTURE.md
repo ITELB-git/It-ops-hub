@@ -97,3 +97,18 @@ rebuilds left-to-right.
   Stored values, comparisons and data entered by users stay as they are.
 - Printed company forms (financial approval, payment-request e-mail) stay in
   Arabic on purpose. The employees app (staff) is still Arabic only.
+
+## Smart import (Reports → الاستيراد الذكي)
+
+`lib/features/reports/smart_import.dart` reads any Excel, CSV/TSV or JSON
+file (Odoo/SAP exports included), finds the header row under report titles,
+recognises the kind of data in each sheet (devices, employees, SIMs,
+licenses) and which column holds which field (Arabic and English names,
+ERP field names), and keeps only rows that fit: furniture, vehicles, total
+lines, rows without a phone number or expiry date are left out with a
+reason. Unknown branches go to a chosen default branch; unknown holders are
+left empty. The rows then go through the normal import checks
+(`DataIo.smartPreview` → `commit`), employees first so devices in the same
+file find their holder. The person can change the type and each column
+before importing; the choice is remembered per set of columns
+(`import.smart.maps` in local meta). Add new column names to `smartFields`.
