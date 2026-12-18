@@ -5,7 +5,7 @@
 #define AppName "ITMS"
 ; CI passes the version from pubspec.yaml: ISCC /DAppVersion=x.y.z ...
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 #define AppPublisher "Mohamed Elhassan Omar"
 #define AppExe "itms.exe"

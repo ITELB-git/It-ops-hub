@@ -13,7 +13,7 @@ class AppConfig {
   static const tagline = 'نظام إدارة تقنية المعلومات';
 
   /// The developer's mark (About, sign-in screen, file properties, installer).
-  static const version = String.fromEnvironment('APP_VERSION', defaultValue: '1.2.0');
+  static const version = String.fromEnvironment('APP_VERSION', defaultValue: '1.3.0');
   static const developer = 'محمد الحسن عمر';
   static const developerEn = 'Mohamed Elhassan Omar';
   static const copyright = '© 2026 محمد الحسن عمر. جميع الحقوق محفوظة.';
